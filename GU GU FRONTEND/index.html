@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FacturPro Enterprise — Sistema Web de Facturación CFDI 4.0</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased selection:bg-blue-700 selection:text-white">
+
+  <!-- Notificaciones toast -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm"></div>
+
+  <!-- PANTALLA DE INICIO DE SESIÓN (RF-01) -->
+  <section id="loginScreen" class="min-h-screen flex items-center justify-center p-4 bg-slate-900">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-950 px-6 py-5 text-white">
+        <span class="text-xs uppercase tracking-wider text-blue-400 font-semibold">CFDI 4.0 • Acceso Seguro</span>
+        <h1 class="text-xl font-bold mt-0.5">FacturPro Web</h1>
+        <p class="text-xs text-slate-400 mt-1">Inicia sesión con tus credenciales asignadas</p>
+      </div>
+
+      <form id="loginForm" class="p-6 space-y-4">
+        <div>
+          <label for="loginEmail" class="block text-xs font-semibold text-slate-700 mb-1">Correo electrónico</label>
+          <input id="loginEmail" type="email" required autocomplete="username" placeholder="usuario@facturpro.mx"
+            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+        </div>
+
+        <div>
+          <label for="loginPassword" class="block text-xs font-semibold text-slate-700 mb-1">Contraseña</label>
+          <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="••••••••"
+            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+        </div>
+
+        <p id="loginError" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></p>
+
+        <button type="submit" class="w-full bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm py-2.5 rounded-lg transition">
+          Iniciar sesión
+        </button>
+
+        <!-- Accesos rápidos de prueba para validar los 3 roles del plan -->
+        <div class="pt-3 border-t border-slate-200">
+          <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-2">Credenciales de prueba por perfil (RF-01)</p>
+          <div class="grid grid-cols-1 gap-1.5 text-xs">
+            <button type="button" data-demo-email="admin@facturpro.mx" data-demo-pass="Admin123*"
+              class="demo-fill text-left px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 flex justify-between items-center">
+              <span><strong>Administrador:</strong> admin@facturpro.mx</span>
+              <span class="text-[11px] text-blue-700 font-medium">Usar</span>
+            </button>
+            <button type="button" data-demo-email="facturista@facturpro.mx" data-demo-pass="Fact123*"
+              class="demo-fill text-left px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 flex justify-between items-center">
+              <span><strong>Facturista:</strong> facturista@facturpro.mx</span>
+              <span class="text-[11px] text-blue-700 font-medium">Usar</span>
+            </button>
+            <button type="button" data-demo-email="consulta@facturpro.mx" data-demo-pass="Cons123*"
+              class="demo-fill text-left px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 flex justify-between items-center">
+              <span><strong>Consulta:</strong> consulta@facturpro.mx</span>
+              <span class="text-[11px] text-blue-700 font-medium">Usar</span>
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- APLICACIÓN PRINCIPAL (VISIBLE TRAS AUTENTICACIÓN) -->
+  <div id="appShell" class="hidden min-h-screen flex flex-col lg:flex-row">
+    <!-- Barra lateral -->
+    <aside class="w-full lg:w-64 bg-slate-900 text-slate-200 flex flex-col justify-between shrink-0">
+      <div>
+        <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+          <div>
+            <span class="text-xs uppercase tracking-wider text-blue-400 font-semibold">CFDI 4.0 • Enterprise</span>
+            <h2 class="text-lg font-bold text-white">FacturPro Web</h2>
+          </div>
+          <span class="text-xs bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-500/30">PAC Sandbox</span>
+        </div>
+
+        <nav id="mainNav" class="p-3 space-y-1" aria-label="Navegación principal">
+          <button data-view="dashboard" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium bg-blue-700 text-white">
+            <span>Tablero y Reportes</span>
+          </button>
+          <button data-view="facturacion" data-roles="Administrador,Facturista" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white">
+            <span>Emitir Factura (3 pasos)</span>
+          </button>
+          <button data-view="comprobantes" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white">
+            <span>Facturas, Pagos y Notas</span>
+          </button>
+          <button data-view="catalogos" data-roles="Administrador,Facturista" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white">
+            <span>Clientes y Productos</span>
+          </button>
+          <button data-view="administracion" data-roles="Administrador" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white">
+            <span>Usuarios y Bitácora</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Perfil autenticado y cierre de sesión -->
+      <div class="p-4 border-t border-slate-800 bg-slate-950/70 space-y-2">
+        <div>
+          <p id="sessionUserName" class="text-sm font-semibold text-white truncate">—</p>
+          <p id="sessionUserEmail" class="text-xs text-slate-400 truncate">—</p>
+        </div>
+        <div class="flex items-center justify-between pt-1">
+          <span id="sessionRoleBadge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-600/20 text-blue-300 border border-blue-500/30">—</span>
+          <button id="btnLogout" type="button" class="text-xs text-rose-400 hover:text-rose-300 font-medium">
+            Cerrar sesión
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Contenido principal -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="bg-white border-b border-slate-200 px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="viewTitle" class="text-xl font-bold text-slate-900">Tablero y Reportes</h2>
+          <p id="viewSubtitle" class="text-xs text-slate-500">Resumen de ventas, cobranza, facturas pendientes y exportación</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnQuickInvoice" data-roles="Administrador,Facturista" class="bg-blue-700 hover:bg-blue-800 text-white text-sm font-medium px-3.5 py-2 rounded-lg transition">
+            + Nueva Factura
+          </button>
+        </div>
+      </header>
+
+      <main class="p-6 space-y-6 flex-1">
+        <!-- VISTA 1: TABLERO Y REPORTES (RF-11, RF-12) -->
+        <section id="view-dashboard" class="space-y-6">
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+              <p class="text-xs font-medium text-slate-500 uppercase">Ventas del mes</p>
+              <p id="kpiVentas" class="text-2xl font-bold text-slate-900 mt-1">$0.00</p>
+              <span class="inline-block mt-2 text-xs text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">Comprobantes vigentes</span>
+            </div>
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+              <p class="text-xs font-medium text-slate-500 uppercase">Cobranza registrada</p>
+              <p id="kpiCobranza" class="text-2xl font-bold text-slate-900 mt-1">$0.00</p>
+              <span class="inline-block mt-2 text-xs text-blue-700 bg-blue-50 px-2 py-0.5 rounded">Pagos aplicados</span>
+            </div>
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+              <p class="text-xs font-medium text-slate-500 uppercase">Pendiente de cobro</p>
+              <p id="kpiPendiente" class="text-2xl font-bold text-amber-600 mt-1">$0.00</p>
+              <span class="inline-block mt-2 text-xs text-amber-800 bg-amber-50 px-2 py-0.5 rounded">Saldo por recuperar</span>
+            </div>
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+              <p class="text-xs font-medium text-slate-500 uppercase">CFDI Timbrados</p>
+              <p id="kpiTimbrados" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+              <span class="inline-block mt-2 text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded">XML + PDF almacenados</span>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div>
+                <h3 class="font-semibold text-slate-900">Reporte de ventas y cobranza por cliente</h3>
+                <p class="text-xs text-slate-500">Filtra por estatus y exporta a Excel (CSV) o PDF</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <select id="filterStatus" class="border border-slate-300 rounded-lg text-sm px-3 py-1.5">
+                  <option value="ALL">Todos los estatus</option>
+                  <option value="TIMBRADA">Timbrada</option>
+                  <option value="PAGADA">Pagada</option>
+                  <option value="CANCELADA">Cancelada</option>
+                </select>
+                <button id="btnExportCsv" class="border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-1.5 rounded-lg">
+                  Exportar Excel (CSV)
+                </button>
+                <button type="button" onclick="window.print()" class="border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-1.5 rounded-lg">
+                  Exportar / Imprimir PDF
+                </button>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-200 text-xs uppercase text-slate-500 bg-slate-50">
+                    <th class="py-3 px-3">Folio</th>
+                    <th class="py-3 px-3">Cliente (RFC)</th>
+                    <th class="py-3 px-3">Fecha</th>
+                    <th class="py-3 px-3 text-right">Total</th>
+                    <th class="py-3 px-3 text-right">Saldo pendiente</th>
+                    <th class="py-3 px-3">Estatus</th>
+                  </tr>
+                </thead>
+                <tbody id="reportTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VISTA 2: EMISIÓN DE FACTURA EN 3 PASOS (RF-05, RF-06, RF-07, RF-08) -->
+        <section id="view-facturacion" class="hidden space-y-6">
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+              <div id="stepIndicator-1" class="p-3 rounded-lg bg-blue-50 border border-blue-200 font-semibold text-blue-700">
+                Paso 1: Emisor, Serie y Receptor
+              </div>
+              <div id="stepIndicator-2" class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-slate-500">
+                Paso 2: Conceptos e Impuestos
+              </div>
+              <div id="stepIndicator-3" class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-slate-500">
+                Paso 3: Timbrado CFDI 4.0 y Envío
+              </div>
+            </div>
+          </div>
+
+          <form id="invoiceForm" class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-6">
+            <!-- Paso 1 -->
+            <div id="step-1" class="space-y-4">
+              <h3 class="text-base font-bold text-slate-900">1. Datos fiscales y serie de comprobante</h3>
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">Serie y folio siguiente (RF-06)</label>
+                  <select id="invSerie" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    <option value="A-1042">Serie A — Folio #1042 (Ingreso)</option>
+                    <option value="B-0219">Serie B — Folio #0219 (Sucursal Norte)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">Cliente receptor (RF-03)</label>
+                  <select id="invClient" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">Uso de CFDI</label>
+                  <select id="invUsoCfdi" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    <option value="G03">G03 - Gastos en general</option>
+                    <option value="G01">G01 - Adquisición de mercancías</option>
+                    <option value="I04">I04 - Equipo de cómputo y oficinas</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">Forma de pago</label>
+                  <select id="invFormaPago" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    <option value="03">03 - Transferencia electrónica de fondos</option>
+                    <option value="01">01 - Efectivo</option>
+                    <option value="04">04 - Tarjeta de crédito</option>
+                    <option value="99">99 - Por definir</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">Método de pago</label>
+                  <select id="invMetodoPago" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    <option value="PUE">PUE - Pago en una sola exhibición</option>
+                    <option value="PPD">PPD - Pago en parcialidades o diferido</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">Correo destino XML/PDF (RF-08)</label>
+                  <input id="invEmail" type="email" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                </div>
+              </div>
+              <div class="flex justify-end pt-2">
+                <button type="button" id="toStep2" class="bg-blue-700 hover:bg-blue-800 text-white text-sm font-medium px-4 py-2 rounded-lg">
+                  Siguiente: Conceptos →
+                </button>
+              </div>
+            </div>
+
+            <!-- Paso 2 -->
+            <div id="step-2" class="hidden space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-base font-bold text-slate-900">2. Conceptos, descuentos, IVA y retenciones (RF-05)</h3>
+                <button type="button" id="btnAddConcept" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium px-3 py-1.5 rounded-lg">
+                  + Agregar concepto
+                </button>
+              </div>
+
+              <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                <table class="w-full text-sm">
+                  <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+                    <tr>
+                      <th class="p-2.5 text-left">Producto / Servicio</th>
+                      <th class="p-2.5 text-right w-24">Cant.</th>
+                      <th class="p-2.5 text-right w-32">Precio unit.</th>
+                      <th class="p-2.5 text-right w-28">Desc. ($)</th>
+                      <th class="p-2.5 text-right w-24">IVA %</th>
+                      <th class="p-2.5 text-right w-24">Ret. %</th>
+                      <th class="p-2.5 text-right w-32">Importe</th>
+                      <th class="p-2.5 text-center w-14"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="conceptsBody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                <div class="bg-slate-50 p-4 rounded-lg text-xs text-slate-600 space-y-1">
+                  <p class="font-semibold text-slate-800">Validación de importes</p>
+                  <p>• Base por partida = (Cantidad × Precio unitario) − Descuento.</p>
+                  <p>• El backend recalcula impuestos antes del timbrado con el PAC.</p>
+                </div>
+                <div class="bg-slate-50 p-4 rounded-lg space-y-1.5 text-sm">
+                  <div class="flex justify-between"><span>Subtotal:</span><span id="calcSubtotal" class="font-medium">$0.00</span></div>
+                  <div class="flex justify-between text-rose-600"><span>Descuentos:</span><span id="calcDescuento">-$0.00</span></div>
+                  <div class="flex justify-between"><span>IVA Trasladado:</span><span id="calcIva" class="font-medium">$0.00</span></div>
+                  <div class="flex justify-between text-amber-700"><span>Retenciones:</span><span id="calcRet" class="font-medium">-$0.00</span></div>
+                  <div class="flex justify-between text-base font-bold text-slate-900 border-t border-slate-200 pt-2">
+                    <span>Total CFDI:</span><span id="calcTotal">$0.00</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex justify-between pt-2">
+                <button type="button" id="backToStep1" class="border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium px-4 py-2 rounded-lg">
+                  ← Anterior
+                </button>
+                <button type="button" id="toStep3" class="bg-blue-700 hover:bg-blue-800 text-white text-sm font-medium px-4 py-2 rounded-lg">
+                  Siguiente: Revisar y Timbrar →
+                </button>
+              </div>
+            </div>
+
+            <!-- Paso 3 -->
+            <div id="step-3" class="hidden space-y-4">
+              <h3 class="text-base font-bold text-slate-900">3. Resumen previo, timbrado PAC y envío (RF-07, RF-08)</h3>
+              <div id="invoiceSummaryCard" class="bg-slate-50 border border-slate-200 rounded-xl p-4 text-sm space-y-2"></div>
+              <label class="flex items-center gap-2 text-xs text-slate-700">
+                <input id="chkSendEmail" type="checkbox" checked class="rounded border-slate-300" />
+                Enviar automáticamente XML y PDF timbrados al correo del receptor al certificar.
+              </label>
+              <div class="flex flex-wrap justify-between gap-2 pt-2">
+                <button type="button" id="backToStep2" class="border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium px-4 py-2 rounded-lg">
+                  ← Anterior
+                </button>
+                <button type="submit" id="btnStampInvoice" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-5 py-2.5 rounded-lg">
+                  Timbrar CFDI 4.0 y Generar XML/PDF
+                </button>
+              </div>
+            </div>
+          </form>
+        </section>
+
+        <!-- VISTA 3: FACTURAS, PAGOS Y CANCELACIONES (RF-07, RF-08, RF-09, RF-10) -->
+        <section id="view-comprobantes" class="hidden space-y-6">
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+            <h3 class="font-semibold text-slate-900 mb-4">Comprobantes emitidos, complemento de pago y cancelaciones</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-200 text-xs uppercase text-slate-500 bg-slate-50">
+                    <th class="py-3 px-3">Folio / UUID</th>
+                    <th class="py-3 px-3">Receptor</th>
+                    <th class="py-3 px-3 text-right">Total</th>
+                    <th class="py-3 px-3 text-right">Saldo</th>
+                    <th class="py-3 px-3">Estatus</th>
+                    <th class="py-3 px-3 text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="invoicesTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VISTA 4: CATÁLOGOS (RF-03, RF-04) -->
+        <section id="view-catalogos" class="hidden space-y-6">
+          <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+              <h3 class="font-semibold text-slate-900">Catálogo de clientes fiscales (RF-03)</h3>
+              <form id="clientForm" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input id="cliRfc" type="text" maxlength="13" required placeholder="RFC (ej. XAXX010101000)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm uppercase" />
+                <input id="cliName" type="text" required placeholder="Razón social" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                <input id="cliRegimen" type="text" required placeholder="Régimen fiscal (ej. 601)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                <input id="cliCp" type="text" maxlength="5" required placeholder="C.P. Domicilio fiscal" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                <input id="cliEmail" type="email" required placeholder="Correo electrónico" class="border border-slate-300 rounded-lg px-3 py-2 text-sm sm:col-span-2" />
+                <button type="submit" class="sm:col-span-2 bg-blue-700 hover:bg-blue-800 text-white text-sm font-medium py-2 rounded-lg">
+                  Guardar cliente
+                </button>
+              </form>
+              <div id="clientsList" class="divide-y divide-slate-100 text-sm"></div>
+            </div>
+
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+              <h3 class="font-semibold text-slate-900">Catálogo de productos y servicios (RF-04)</h3>
+              <form id="productForm" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input id="prodSat" type="text" required placeholder="Clave SAT (ej. 81111500)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                <input id="prodUnit" type="text" required placeholder="Unidad (ej. E48 / H87)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                <input id="prodDesc" type="text" required placeholder="Descripción del producto/servicio" class="border border-slate-300 rounded-lg px-3 py-2 text-sm sm:col-span-2" />
+                <input id="prodPrice" type="number" step="0.01" min="0" required placeholder="Precio unitario" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                <input id="prodIva" type="number" step="0.01" min="0" value="16" required placeholder="IVA %" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                <button type="submit" class="sm:col-span-2 bg-blue-700 hover:bg-blue-800 text-white text-sm font-medium py-2 rounded-lg">
+                  Guardar producto/servicio
+                </button>
+              </form>
+              <div id="productsList" class="divide-y divide-slate-100 text-sm"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VISTA 5: GESTIÓN DE USUARIOS Y BITÁCORA (RF-02, RF-13 — SOLO ADMINISTRADOR) -->
+        <section id="view-administracion" class="hidden space-y-6">
+          <!-- Gestión de usuarios (RF-02) -->
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+            <div>
+              <h3 class="font-semibold text-slate-900">Gestión de usuarios y accesos (RF-02)</h3>
+              <p class="text-xs text-slate-500">Alta, edición de rol/estado y baja de cuentas internas</p>
+            </div>
+
+            <form id="userForm" class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <input id="usrName" type="text" required placeholder="Nombre completo" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+              <input id="usrEmail" type="email" required placeholder="Correo institucional" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+              <select id="usrRole" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                <option value="Facturista">Facturista</option>
+                <option value="Consulta">Consulta</option>
+                <option value="Administrador">Administrador</option>
+              </select>
+              <input id="usrPass" type="password" required placeholder="Contraseña inicial" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+              <button type="submit" class="sm:col-span-4 bg-blue-700 hover:bg-blue-800 text-white text-sm font-medium py-2 rounded-lg">
+                Crear usuario
+              </button>
+            </form>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-200 text-xs uppercase text-slate-500 bg-slate-50">
+                    <th class="py-2.5 px-3">Nombre</th>
+                    <th class="py-2.5 px-3">Correo</th>
+                    <th class="py-2.5 px-3">Rol</th>
+                    <th class="py-2.5 px-3">Estado</th>
+                    <th class="py-2.5 px-3 text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="usersTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Bitácora de auditoría (RF-13) -->
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+            <div>
+              <h3 class="font-semibold text-slate-900">Bitácora de auditoría de acciones críticas (RF-13)</h3>
+              <p class="text-xs text-slate-500">Supervisión de inicios de sesión, emisiones, pagos, cancelaciones y cambios de usuarios</p>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-200 text-xs uppercase text-slate-500 bg-slate-50">
+                    <th class="py-2.5 px-3">Fecha / Hora</th>
+                    <th class="py-2.5 px-3">Usuario / Rol</th>
+                    <th class="py-2.5 px-3">Acción</th>
+                    <th class="py-2.5 px-3">Detalle</th>
+                  </tr>
+                </thead>
+                <tbody id="auditTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal de registro de pago / complemento (RF-10) -->
+  <div id="paymentModal" class="fixed inset-0 bg-slate-900/50 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-md w-full p-6 space-y-4 shadow-xl">
+      <h3 class="text-lg font-bold text-slate-900">Registrar pago / Complemento CFDI (RF-10)</h3>
+      <p id="payInvoiceLabel" class="text-xs text-slate-500"></p>
+      <form id="paymentForm" class="space-y-3">
+        <input type="hidden" id="payInvoiceId" />
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Monto a abonar ($)</label>
+          <input id="payAmount" type="number" step="0.01" min="0.01" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Forma de pago</label>
+          <select id="payMethod" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            <option value="03">03 - Transferencia electrónica</option>
+            <option value="01">01 - Efectivo</option>
+            <option value="02">02 - Cheque nominativo</option>
+          </select>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="closePayModal" class="border border-slate-300 px-4 py-2 rounded-lg text-sm">Cancelar</button>
+          <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium">Aplicar pago</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

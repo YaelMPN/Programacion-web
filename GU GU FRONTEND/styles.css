@@ -1,0 +1,17 @@
+/* Estilos complementarios a Tailwind CSS */
+@media print {
+  aside,
+  header button,
+  #toastContainer,
+  #paymentModal {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+  }
+}
+
+.nav-btn {
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
