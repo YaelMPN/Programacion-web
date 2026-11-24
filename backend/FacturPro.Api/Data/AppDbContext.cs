@@ -15,4 +15,5 @@ public class AppDbContext : DbContext
     public DbSet<DetalleFactura> DetallesFactura => Set<DetalleFactura>();
     public DbSet<Producto> Productos => Set<Producto>();
     public DbSet<Serie> Series => Set<Serie>();
+    public DbSet<Pago> Pagos => Set<Pago>();
 }

@@ -27,28 +27,7 @@ const state = {
   concepts: [
     { productId: 1, desc: 'Licenciamiento y soporte de software empresarial', qty: '', price: '', discount: '', ivaRate: 16, retRate: 1.25 }
   ],
-  invoices: [
-    {
-      id: 'INV-1040',
-      uuid: '8F4E2A10-9C3B-4D1E-A771-112233445566',
-      clientName: 'Grupo Industrial del Centro S.A. de C.V.',
-      rfc: 'GRU980412AB1',
-      date: '2026-11-18',
-      total: 56800.00,
-      balance: 16800.00,
-      status: 'TIMBRADA'
-    },
-    {
-      id: 'INV-1041',
-      uuid: '3A1B9C7D-4E2F-48A1-9B0C-77889900AABB',
-      clientName: 'Logística y Distribución Metropolitana S.A.',
-      rfc: 'LOG020915XY9',
-      date: '2026-11-21',
-      total: 16820.00,
-      balance: 0.00,
-      status: 'PAGADA'
-    }
-  ],
+  invoices: [],
   audit: [
     { ts: '2026-11-23 10:15', actor: 'Carlos Mendoza (Administrador)', action: 'TIMBRADO_CFDI', detail: 'Comprobante INV-1041 certificado en PAC sandbox.' },
     { ts: '2026-11-23 11:02', actor: 'Laura Sánchez (Facturista)', action: 'PAGO_REGISTRADO', detail: 'Abono de $40,000.00 aplicado a INV-1040.' }
@@ -386,7 +365,22 @@ function renderSummary() {
   `;
 }
 
-function renderInvoices() {
+async function renderInvoices() {
+  const facturas = await api('/facturas');
+  if (!facturas) return;
+
+  state.invoices = facturas.map((f) => ({
+    dbId: f.id,
+    id: f.folio,
+    uuid: f.uuid || '',
+    clientName: f.cliente,
+    rfc: f.rfc,
+    date: f.fecha.slice(0, 10),
+    total: f.total,
+    balance: f.saldo,
+    status: f.estado
+  }));
+
   const writeAllowed = canOperateInvoices();
   document.getElementById('invoicesTableBody').innerHTML = state.invoices.map((inv) => `
     <tr>
@@ -400,8 +394,8 @@ function renderInvoices() {
       <td class="py-2.5 px-3 text-xs font-semibold">${escapeHtml(inv.status)}</td>
       <td class="py-2.5 px-3 text-right space-x-2">
         <button data-download="${escapeHtml(inv.id)}" class="btn-xml text-xs text-blue-700 hover:underline">XML/PDF</button>
-        ${writeAllowed && inv.status !== 'CANCELADA' && inv.balance > 0 ? `<button data-pay="${escapeHtml(inv.id)}" class="btn-pay text-xs text-emerald-700 hover:underline">Abonar</button>` : ''}
-        ${writeAllowed && inv.status !== 'CANCELADA' ? `<button data-cancel="${escapeHtml(inv.id)}" class="btn-cancel text-xs text-rose-600 hover:underline">Cancelar</button>` : ''}
+        ${writeAllowed && inv.status !== 'CANCELADA' && inv.balance > 0 ? `<button data-pay="${inv.dbId}" class="btn-pay text-xs text-emerald-700 hover:underline">Abonar</button>` : ''}
+        ${writeAllowed && inv.status !== 'CANCELADA' ? `<button data-cancel="${inv.dbId}" class="btn-cancel text-xs text-rose-600 hover:underline">Cancelar</button>` : ''}
       </td>
     </tr>
   `).join('');
@@ -412,9 +406,9 @@ function renderInvoices() {
 
   document.querySelectorAll('.btn-pay').forEach((b) => {
     b.addEventListener('click', () => {
-      const inv = state.invoices.find((x) => x.id === b.dataset.pay);
+      const inv = state.invoices.find((x) => x.dbId === Number(b.dataset.pay));
       if (!inv) return;
-      document.getElementById('payInvoiceId').value = inv.id;
+      document.getElementById('payInvoiceId').value = inv.dbId;
       document.getElementById('payInvoiceLabel').textContent = `${inv.id} — Saldo pendiente: ${currency(inv.balance)}`;
       document.getElementById('payAmount').max = inv.balance;
       document.getElementById('payAmount').value = inv.balance;
@@ -425,11 +419,14 @@ function renderInvoices() {
   });
 
   document.querySelectorAll('.btn-cancel').forEach((b) => {
-    b.addEventListener('click', () => {
-      const inv = state.invoices.find((x) => x.id === b.dataset.cancel);
+    b.addEventListener('click', async () => {
+      const inv = state.invoices.find((x) => x.dbId === Number(b.dataset.cancel));
       if (!inv) return;
-      inv.status = 'CANCELADA';
-      inv.balance = 0;
+      if (!confirm(`¿Seguro que deseas cancelar el comprobante ${inv.id}? Esta acción no se puede deshacer.`)) return;
+
+      const res = await api(`/facturas/${inv.dbId}/cancelar`, { method: 'POST' });
+      if (!res) return;
+
       logAudit('CANCELACION_CFDI', `Se canceló el comprobante ${inv.id} ante el PAC.`);
       showToast(`Comprobante ${inv.id} cancelado.`, 'warn');
       renderInvoices();
@@ -601,18 +598,6 @@ document.getElementById('invoiceForm').addEventListener('submit', async (e) => {
   btn.disabled = false;
   if (!factura) return;
 
-  // Mientras se conecta el módulo de Comprobantes, se agrega a la lista local para verla ahí
-  state.invoices.unshift({
-    id: factura.folio,
-    uuid: factura.uuid,
-    clientName: client.name,
-    rfc: client.rfc,
-    date: new Date().toISOString().slice(0, 10),
-    total: factura.total,
-    balance: factura.estado === 'PAGADA' ? 0 : factura.total,
-    status: factura.estado
-  });
-
   const sentEmail = document.getElementById('chkSendEmail').checked ? ` y enviado a ${body.correoEnvio}` : '';
   logAudit('EMISION_CFDI', `Factura ${factura.folio} timbrada por ${currency(factura.total)}${sentEmail}.`);
   showToast(`Factura ${factura.folio} timbrada correctamente${sentEmail}.`, 'success');
@@ -630,19 +615,22 @@ document.getElementById('closePayModal').addEventListener('click', () => {
   modal.classList.remove('flex');
 });
 
-document.getElementById('paymentForm').addEventListener('submit', (e) => {
+document.getElementById('paymentForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!canOperateInvoices()) return showToast('Sin permisos para registrar pagos.', 'warn');
-  const id = document.getElementById('payInvoiceId').value;
+  const id = Number(document.getElementById('payInvoiceId').value);
   const amount = Number(document.getElementById('payAmount').value);
-  const inv = state.invoices.find((x) => x.id === id);
+  const inv = state.invoices.find((x) => x.dbId === id);
   if (!inv || amount <= 0 || amount > inv.balance) return showToast('Monto de pago inválido.', 'warn');
 
-  inv.balance = Number((inv.balance - amount).toFixed(2));
-  if (inv.balance === 0) inv.status = 'PAGADA';
+  const res = await api(`/facturas/${id}/pagos`, {
+    method: 'POST',
+    body: JSON.stringify({ monto: amount, formaPago: document.getElementById('payMethod').value })
+  });
+  if (!res) return;
 
-  logAudit('COMPLEMENTO_PAGO', `Pago de ${currency(amount)} registrado en ${inv.id}. Saldo restante: ${currency(inv.balance)}.`);
-  showToast(`Pago aplicado a ${inv.id}.`, 'success');
+  logAudit('COMPLEMENTO_PAGO', `Pago de ${currency(amount)} registrado en ${res.folio}. Saldo restante: ${currency(res.saldo)}.`);
+  showToast(`Pago aplicado a ${res.folio}.`, 'success');
   document.getElementById('closePayModal').click();
   renderInvoices();
   renderDashboard();

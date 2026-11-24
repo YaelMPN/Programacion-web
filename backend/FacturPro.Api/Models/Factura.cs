@@ -73,6 +73,9 @@ public class Factura
     [Column("uuid_fiscal")]
     public string? UuidFiscal { get; set; }
 
+    [Column("motivo_cancelacion")]
+    public string? MotivoCancelacion { get; set; }
+
     [ForeignKey(nameof(IdCliente))]
     public Cliente Cliente { get; set; } = null!;
 

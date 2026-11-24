@@ -22,6 +22,94 @@ public class FacturasController : ControllerBase
         _timbrado = timbrado;
     }
 
+    [HttpGet]
+    [Authorize(Roles = "Administrador,Facturista,Consulta")]
+    public async Task<IActionResult> Listar()
+    {
+        var facturas = await _db.Facturas
+            .Include(f => f.Cliente)
+            .OrderByDescending(f => f.FechaEmision)
+            .Select(f => new FacturaListaDto(f.IdFactura, f.FolioCompleto, f.UuidFiscal, f.Cliente.RazonSocial,
+                f.Cliente.Rfc, f.FechaEmision, f.Total, f.SaldoPendiente, f.Estado))
+            .ToListAsync();
+
+        return Ok(facturas);
+    }
+
+    [HttpPost("{id}/pagos")]
+    [Authorize(Roles = "Administrador,Facturista")]
+    public async Task<IActionResult> RegistrarPago(int id, PagoRequest request)
+    {
+        var factura = await _db.Facturas.FirstOrDefaultAsync(f => f.IdFactura == id);
+        if (factura == null)
+            return NotFound(new { mensaje = "La factura no existe." });
+
+        if (factura.Estado == "CANCELADA")
+            return BadRequest(new { mensaje = "No se pueden registrar pagos en una factura cancelada." });
+
+        if (request.Monto <= 0 || request.Monto > factura.SaldoPendiente)
+            return BadRequest(new { mensaje = $"El monto debe ser mayor a 0 y no mayor al saldo pendiente ({factura.SaldoPendiente:C2})." });
+
+        var idUsuario = UsuarioActualId();
+        var parcialidades = await _db.Pagos.CountAsync(p => p.IdFactura == id);
+
+        using var transaccion = await _db.Database.BeginTransactionAsync();
+
+        var pago = new Pago
+        {
+            IdFactura = id,
+            IdUsuario = idUsuario,
+            FechaPago = DateTime.Now,
+            Monto = request.Monto,
+            FormaPago = request.FormaPago,
+            NumParcialidad = parcialidades + 1
+        };
+        pago.UuidComplemento = await _timbrado.TimbrarPagoAsync(pago);
+        _db.Pagos.Add(pago);
+
+        factura.SaldoPendiente -= request.Monto;
+        if (factura.SaldoPendiente == 0)
+            factura.Estado = "PAGADA";
+
+        RegistrarBitacora("PAGO_REGISTRADO", "pagos", factura.FolioCompleto,
+            $"Abono de {request.Monto:C2} aplicado a {factura.FolioCompleto}. Saldo restante: {factura.SaldoPendiente:C2}.");
+
+        await _db.SaveChangesAsync();
+        await transaccion.CommitAsync();
+
+        return Ok(new { folio = factura.FolioCompleto, saldo = factura.SaldoPendiente, estado = factura.Estado });
+    }
+
+    [HttpPost("{id}/cancelar")]
+    [Authorize(Roles = "Administrador,Facturista")]
+    public async Task<IActionResult> Cancelar(int id)
+    {
+        var factura = await _db.Facturas.FirstOrDefaultAsync(f => f.IdFactura == id);
+        if (factura == null)
+            return NotFound(new { mensaje = "La factura no existe." });
+
+        if (factura.Estado == "CANCELADA")
+            return BadRequest(new { mensaje = "La factura ya está cancelada." });
+
+        // El SAT pide cancelar primero los complementos de pago
+        if (await _db.Pagos.AnyAsync(p => p.IdFactura == id))
+            return BadRequest(new { mensaje = "No se puede cancelar: la factura tiene abonos registrados." });
+
+        const string motivo = "02 - Comprobante emitido con errores sin relación";
+        await _timbrado.CancelarAsync(factura, motivo);
+
+        factura.Estado = "CANCELADA";
+        factura.SaldoPendiente = 0;
+        factura.MotivoCancelacion = motivo;
+
+        RegistrarBitacora("CANCELACION_CFDI", "facturas", factura.FolioCompleto,
+            $"Se canceló el comprobante {factura.FolioCompleto}. Motivo: {motivo}.");
+
+        await _db.SaveChangesAsync();
+
+        return Ok(new { folio = factura.FolioCompleto, estado = factura.Estado });
+    }
+
     [HttpPost]
     [Authorize(Roles = "Administrador,Facturista")]
     public async Task<IActionResult> Emitir(EmitirFacturaRequest request)
@@ -72,8 +160,7 @@ public class FacturasController : ControllerBase
         var total = subtotal - totalDescuento + totalIva - totalRetenciones;
         var esPue = request.MetodoPago == "PUE";
 
-        var idUsuario = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        var actor = $"{User.FindFirstValue(ClaimTypes.Name)} ({User.FindFirstValue(ClaimTypes.Role)})";
+        var idUsuario = UsuarioActualId();
 
         // Transacción: folio + factura + detalle + bitácora, o nada
         using var transaccion = await _db.Database.BeginTransactionAsync();
@@ -109,20 +196,28 @@ public class FacturasController : ControllerBase
         factura.UuidFiscal = await _timbrado.TimbrarAsync(factura);
         _db.Facturas.Add(factura);
 
-        _db.Bitacora.Add(new BitacoraAuditoria
-        {
-            IdUsuario = idUsuario,
-            ActorResumen = actor,
-            Accion = "EMISION_CFDI",
-            Entidad = "facturas",
-            IdRegistro = factura.FolioCompleto,
-            Detalle = $"Factura {factura.FolioCompleto} timbrada por {total:C2}.",
-            IpOrigen = HttpContext.Connection.RemoteIpAddress?.ToString()
-        });
+        RegistrarBitacora("EMISION_CFDI", "facturas", factura.FolioCompleto,
+            $"Factura {factura.FolioCompleto} timbrada por {total:C2}.");
 
         await _db.SaveChangesAsync();
         await transaccion.CommitAsync();
 
         return Ok(new EmitirFacturaResponse(factura.IdFactura, factura.FolioCompleto, factura.UuidFiscal, total, factura.Estado));
+    }
+
+    private int UsuarioActualId() => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
+    private void RegistrarBitacora(string accion, string entidad, string idRegistro, string detalle)
+    {
+        _db.Bitacora.Add(new BitacoraAuditoria
+        {
+            IdUsuario = UsuarioActualId(),
+            ActorResumen = $"{User.FindFirstValue(ClaimTypes.Name)} ({User.FindFirstValue(ClaimTypes.Role)})",
+            Accion = accion,
+            Entidad = entidad,
+            IdRegistro = idRegistro,
+            Detalle = detalle,
+            IpOrigen = HttpContext.Connection.RemoteIpAddress?.ToString()
+        });
     }
 }
