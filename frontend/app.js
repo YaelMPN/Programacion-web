@@ -2,8 +2,11 @@
  * Estado centralizado del Frontend.
  * En producción, la autenticación y las operaciones CRUD se conectan a los endpoints REST del Backend.
  */
+const API_URL = 'http://localhost:5219/api';
+
 const state = {
   currentUser: null,
+  token: null,
   currentView: 'dashboard',
   currentStep: 1,
   users: [
@@ -92,20 +95,28 @@ function canOperateInvoices() {
 
 /* ==================== AUTENTICACIÓN Y GUARDIA DE ROLES ==================== */
 
-function login(email, password) {
-  const normalized = email.trim().toLowerCase();
-  const user = state.users.find((u) => u.email.toLowerCase() === normalized && u.pass === password);
-
-  if (!user) {
-    return { ok: false, message: 'Credenciales incorrectas. Verifica tu correo y contraseña.' };
+async function login(email, password) {
+  let res;
+  try {
+    res = await fetch(`${API_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password })
+    });
+  } catch (_) {
+    return { ok: false, message: 'No se pudo conectar con el servidor. Intenta más tarde.' };
   }
-  if (!user.active) {
-    return { ok: false, message: 'Esta cuenta se encuentra desactivada. Contacta al Administrador.' };
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return { ok: false, message: data.mensaje || 'Error al iniciar sesión.' };
   }
 
-  state.currentUser = { id: user.id, name: user.name, email: user.email, role: user.role };
-  sessionStorage.setItem('facturpro_session', JSON.stringify(state.currentUser));
-  logAudit('INICIO_SESION', `Acceso autorizado al sistema con rol ${user.role}.`);
+  const user = data.usuario;
+  state.token = data.token;
+  state.currentUser = { id: user.id, name: user.nombre, email: user.email, role: user.rol };
+  sessionStorage.setItem('facturpro_session', JSON.stringify({ token: state.token, user: state.currentUser }));
+  logAudit('INICIO_SESION', `Acceso autorizado al sistema con rol ${user.rol}.`);
   enterApp();
   return { ok: true };
 }
@@ -115,6 +126,7 @@ function logout() {
     logAudit('CIERRE_SESION', `El usuario ${state.currentUser.email} cerró sesión.`);
   }
   state.currentUser = null;
+  state.token = null;
   sessionStorage.removeItem('facturpro_session');
   document.getElementById('appShell').classList.add('hidden');
   document.getElementById('loginScreen').classList.remove('hidden');
@@ -427,11 +439,11 @@ function renderAudit() {
 
 /* ==================== EVENTOS ==================== */
 
-document.getElementById('loginForm').addEventListener('submit', (e) => {
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const errEl = document.getElementById('loginError');
   errEl.classList.add('hidden');
-  const res = login(document.getElementById('loginEmail').value, document.getElementById('loginPassword').value);
+  const res = await login(document.getElementById('loginEmail').value, document.getElementById('loginPassword').value);
   if (!res.ok) {
     errEl.textContent = res.message;
     errEl.classList.remove('hidden');
@@ -611,9 +623,9 @@ document.getElementById('userForm').addEventListener('submit', (e) => {
   if (saved) {
     try {
       const parsed = JSON.parse(saved);
-      const valid = state.users.find((u) => u.id === parsed.id && u.active);
-      if (valid) {
-        state.currentUser = { id: valid.id, name: valid.name, email: valid.email, role: valid.role };
+      if (parsed.token && parsed.user) {
+        state.token = parsed.token;
+        state.currentUser = parsed.user;
         enterApp();
       }
     } catch (_) {
