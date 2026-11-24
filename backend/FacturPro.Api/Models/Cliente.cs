@@ -15,4 +15,16 @@ public class Cliente
 
     [Column("razon_social")]
     public string RazonSocial { get; set; } = "";
+
+    [Column("regimen_fiscal")]
+    public string RegimenFiscal { get; set; } = "";
+
+    [Column("codigo_postal")]
+    public string CodigoPostal { get; set; } = "";
+
+    [Column("email")]
+    public string Email { get; set; } = "";
+
+    [Column("activo")]
+    public bool Activo { get; set; }
 }

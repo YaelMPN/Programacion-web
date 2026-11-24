@@ -8,6 +8,7 @@ const state = {
   currentUser: null,
   token: null,
   report: [],
+  series: [],
   currentView: 'dashboard',
   currentStep: 1,
   users: [
@@ -24,7 +25,7 @@ const state = {
     { id: 2, sat: '78101800', unit: 'E48', desc: 'Servicio de distribución y logística regional', price: 14500, iva: 16 }
   ],
   concepts: [
-    { productId: 1, desc: 'Licenciamiento y soporte de software empresarial', qty: 2, price: 25000, discount: 1000, ivaRate: 16, retRate: 1.25 }
+    { productId: 1, desc: 'Licenciamiento y soporte de software empresarial', qty: '', price: '', discount: '', ivaRate: 16, retRate: 1.25 }
   ],
   invoices: [
     {
@@ -94,6 +95,31 @@ function canOperateInvoices() {
   return hasRole(['Administrador', 'Facturista']);
 }
 
+// Llamada a la API con token. Regresa los datos o null si hubo error (ya mostrado en un toast).
+async function api(path, options = {}) {
+  let res;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      ...options,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.token}` }
+    });
+  } catch (_) {
+    showToast('No se pudo conectar con el servidor.', 'warn');
+    return null;
+  }
+  if (res.status === 401) {
+    showToast('Tu sesión expiró. Inicia sesión de nuevo.', 'warn');
+    logout();
+    return null;
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    showToast(data.mensaje || 'Ocurrió un error en el servidor.', 'warn');
+    return null;
+  }
+  return data;
+}
+
 /* ==================== AUTENTICACIÓN Y GUARDIA DE ROLES ==================== */
 
 async function login(email, password) {
@@ -148,7 +174,7 @@ function enterApp() {
     el.classList.toggle('hidden', !hasRole(allowed));
   });
 
-  populateClientSelect();
+  if (canOperateInvoices()) loadCatalogs();
   renderConcepts();
   renderDashboard();
   renderInvoices();
@@ -195,21 +221,9 @@ async function renderDashboard() {
   const filter = document.getElementById('filterStatus').value;
   const query = filter === 'ALL' ? '' : `?estado=${filter}`;
 
-  let res;
-  try {
-    res = await fetch(`${API_URL}/tablero${query}`, {
-      headers: { Authorization: `Bearer ${state.token}` }
-    });
-  } catch (_) {
-    return showToast('No se pudo conectar con el servidor.', 'warn');
-  }
-  if (res.status === 401) {
-    showToast('Tu sesión expiró. Inicia sesión de nuevo.', 'warn');
-    return logout();
-  }
-  if (!res.ok) return showToast('No se pudo cargar el tablero.', 'warn');
+  const data = await api(`/tablero${query}`);
+  if (!data) return;
 
-  const data = await res.json();
   const rows = data.facturas.map((f) => ({
     id: f.folio,
     uuid: f.uuid || '',
@@ -244,6 +258,30 @@ async function renderDashboard() {
   document.getElementById('kpiCobranza').textContent = currency(kpi.cobranza);
   document.getElementById('kpiPendiente').textContent = currency(kpi.pendiente);
   document.getElementById('kpiTimbrados').textContent = String(kpi.timbrados);
+}
+
+// Series, clientes y productos desde la API
+async function loadCatalogs() {
+  const [series, clientes, productos] = await Promise.all([api('/series'), api('/clientes'), api('/productos')]);
+  if (!series || !clientes || !productos) return;
+
+  state.series = series;
+  state.clients = clientes.map((c) => ({
+    id: c.id, rfc: c.rfc, name: c.razonSocial, regimen: c.regimenFiscal, cp: c.codigoPostal, email: c.email
+  }));
+  state.products = productos.map((p) => ({
+    id: p.id, sat: p.claveSat, unit: p.claveUnidad, desc: p.descripcion, price: p.precioUnitario, iva: p.tasaIva
+  }));
+
+  populateSeriesSelect();
+  populateClientSelect();
+  renderCatalogs();
+}
+
+function populateSeriesSelect() {
+  document.getElementById('invSerie').innerHTML = state.series.map((s) =>
+    `<option value="${s.id}">Serie ${escapeHtml(s.serie)} — Folio #${s.siguienteFolio} (${escapeHtml(s.descripcion || '')})</option>`
+  ).join('');
 }
 
 function populateClientSelect() {
@@ -289,12 +327,16 @@ function calculateTotals() {
   return { subtotal, descuentos, iva, retenciones, total };
 }
 
+function conceptImporte(c) {
+  const bruto = Number(c.qty || 0) * Number(c.price || 0);
+  const base = Math.max(0, bruto - Number(c.discount || 0));
+  return base + base * (Number(c.ivaRate || 0) / 100) - base * (Number(c.retRate || 0) / 100);
+}
+
 function renderConcepts() {
   const tbody = document.getElementById('conceptsBody');
   tbody.innerHTML = state.concepts.map((c, idx) => {
-    const bruto = Number(c.qty || 0) * Number(c.price || 0);
-    const base = Math.max(0, bruto - Number(c.discount || 0));
-    const importe = base + base * (Number(c.ivaRate || 0) / 100) - base * (Number(c.retRate || 0) / 100);
+    const importe = conceptImporte(c);
 
     return `
       <tr>
@@ -304,7 +346,7 @@ function renderConcepts() {
         <td class="p-2"><input data-idx="${idx}" data-field="discount" type="number" min="0" step="0.01" value="${c.discount}" class="concept-input w-full border border-slate-300 rounded px-2 py-1 text-xs text-right" /></td>
         <td class="p-2"><input data-idx="${idx}" data-field="ivaRate" type="number" min="0" step="0.01" value="${c.ivaRate}" class="concept-input w-full border border-slate-300 rounded px-2 py-1 text-xs text-right" /></td>
         <td class="p-2"><input data-idx="${idx}" data-field="retRate" type="number" min="0" step="0.01" value="${c.retRate}" class="concept-input w-full border border-slate-300 rounded px-2 py-1 text-xs text-right" /></td>
-        <td class="p-2 text-right font-medium text-xs">${currency(importe)}</td>
+        <td id="conceptImporte-${idx}" class="p-2 text-right font-medium text-xs">${currency(importe)}</td>
         <td class="p-2 text-center">
           ${state.concepts.length > 1 ? `<button type="button" data-remove="${idx}" class="btn-remove-concept text-rose-600 hover:underline text-xs">Quitar</button>` : ''}
         </td>
@@ -317,6 +359,7 @@ function renderConcepts() {
       const idx = Number(e.target.dataset.idx);
       const field = e.target.dataset.field;
       state.concepts[idx][field] = field === 'desc' ? e.target.value : Number(e.target.value);
+      document.getElementById(`conceptImporte-${idx}`).textContent = currency(conceptImporte(state.concepts[idx]));
       calculateTotals();
     });
   });
@@ -335,7 +378,7 @@ function renderSummary() {
   const client = state.clients.find((c) => String(c.id) === String(document.getElementById('invClient').value)) || state.clients[0];
   const totals = calculateTotals();
   document.getElementById('invoiceSummaryCard').innerHTML = `
-    <p><strong>Serie/Folio:</strong> ${escapeHtml(document.getElementById('invSerie').value)}</p>
+    <p><strong>Serie/Folio:</strong> ${escapeHtml(document.getElementById('invSerie').selectedOptions[0]?.text || '')}</p>
     <p><strong>Receptor:</strong> ${escapeHtml(client.name)} (${escapeHtml(client.rfc)}) • Régimen ${escapeHtml(client.regimen)} • C.P. ${escapeHtml(client.cp)}</p>
     <p><strong>Método / Forma:</strong> ${escapeHtml(document.getElementById('invMetodoPago').value)} / ${escapeHtml(document.getElementById('invFormaPago').value)} • Uso ${escapeHtml(document.getElementById('invUsoCfdi').value)}</p>
     <p><strong>Conceptos registrados:</strong> ${state.concepts.length} partida(s)</p>
@@ -518,41 +561,63 @@ document.getElementById('btnAddConcept').addEventListener('click', () => {
   state.concepts.push({
     productId: baseProd.id,
     desc: baseProd.desc,
-    qty: 1,
-    price: baseProd.price,
-    discount: 0,
-    ivaRate: baseProd.iva,
-    retRate: 0
+    qty: '',
+    price: '',
+    discount: '',
+    ivaRate: 16,
+    retRate: 1.25
   });
   renderConcepts();
 });
 
-document.getElementById('invoiceForm').addEventListener('submit', (e) => {
+document.getElementById('invoiceForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!canOperateInvoices()) return showToast('Tu perfil no tiene permisos para emitir facturas.', 'warn');
 
-  const client = state.clients.find((c) => String(c.id) === String(document.getElementById('invClient').value)) || state.clients[0];
-  const totals = calculateTotals();
-  const metodo = document.getElementById('invMetodoPago').value;
-  const folio = document.getElementById('invSerie').value.split(' ')[0];
-  const newId = `${folio}-${Math.floor(1050 + Math.random() * 890)}`;
-  const uuid = crypto.randomUUID ? crypto.randomUUID().toUpperCase() : 'CFD14000-0000-4000-8000-000000000001';
+  const client = state.clients.find((c) => String(c.id) === String(document.getElementById('invClient').value));
+  if (!client) return showToast('Selecciona un cliente.', 'warn');
 
+  const body = {
+    idSerie: Number(document.getElementById('invSerie').value),
+    idCliente: client.id,
+    usoCfdi: document.getElementById('invUsoCfdi').value,
+    formaPago: document.getElementById('invFormaPago').value,
+    metodoPago: document.getElementById('invMetodoPago').value,
+    correoEnvio: document.getElementById('invEmail').value,
+    conceptos: state.concepts.map((c) => ({
+      idProducto: c.productId || null,
+      descripcion: c.desc,
+      cantidad: Number(c.qty || 0),
+      precioUnitario: Number(c.price || 0),
+      descuento: Number(c.discount || 0),
+      tasaIva: Number(c.ivaRate || 0),
+      tasaRetencion: Number(c.retRate || 0)
+    }))
+  };
+
+  const btn = document.getElementById('btnStampInvoice');
+  btn.disabled = true;
+  const factura = await api('/facturas', { method: 'POST', body: JSON.stringify(body) });
+  btn.disabled = false;
+  if (!factura) return;
+
+  // Mientras se conecta el módulo de Comprobantes, se agrega a la lista local para verla ahí
   state.invoices.unshift({
-    id: newId,
-    uuid,
+    id: factura.folio,
+    uuid: factura.uuid,
     clientName: client.name,
     rfc: client.rfc,
     date: new Date().toISOString().slice(0, 10),
-    total: totals.total,
-    balance: metodo === 'PUE' ? 0 : totals.total,
-    status: metodo === 'PUE' ? 'PAGADA' : 'TIMBRADA'
+    total: factura.total,
+    balance: factura.estado === 'PAGADA' ? 0 : factura.total,
+    status: factura.estado
   });
 
-  const sentEmail = document.getElementById('chkSendEmail').checked ? ` y enviado a ${document.getElementById('invEmail').value}` : '';
-  logAudit('EMISION_CFDI', `Factura ${newId} timbrada por ${currency(totals.total)}${sentEmail}.`);
-  showToast(`Factura ${newId} timbrada correctamente${sentEmail}.`, 'success');
+  const sentEmail = document.getElementById('chkSendEmail').checked ? ` y enviado a ${body.correoEnvio}` : '';
+  logAudit('EMISION_CFDI', `Factura ${factura.folio} timbrada por ${currency(factura.total)}${sentEmail}.`);
+  showToast(`Factura ${factura.folio} timbrada correctamente${sentEmail}.`, 'success');
 
+  loadCatalogs();
   setStep(1);
   switchView('comprobantes');
   renderInvoices();

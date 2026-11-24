@@ -1,0 +1,9 @@
+namespace FacturPro.Api.DTOs;
+
+public record ConceptoRequest(int? IdProducto, string Descripcion, decimal Cantidad, decimal PrecioUnitario,
+    decimal Descuento, decimal TasaIva, decimal TasaRetencion);
+
+public record EmitirFacturaRequest(int IdSerie, int IdCliente, string UsoCfdi, string FormaPago, string MetodoPago,
+    string? CorreoEnvio, List<ConceptoRequest> Conceptos);
+
+public record EmitirFacturaResponse(int Id, string Folio, string Uuid, decimal Total, string Estado);
