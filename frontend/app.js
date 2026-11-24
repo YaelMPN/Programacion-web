@@ -11,19 +11,12 @@ const state = {
   series: [],
   currentView: 'dashboard',
   currentStep: 1,
-  users: [
-    { id: 1, name: 'Carlos Mendoza', email: 'admin@facturpro.mx', pass: 'Admin123*', role: 'Administrador', active: true },
-    { id: 2, name: 'Laura Sánchez', email: 'facturista@facturpro.mx', pass: 'Fact123*', role: 'Facturista', active: true },
-    { id: 3, name: 'Roberto Díaz', email: 'consulta@facturpro.mx', pass: 'Cons123*', role: 'Consulta', active: true }
-  ],
+  users: [],
   clients: [],
   products: [],
   concepts: [],
   invoices: [],
-  audit: [
-    { ts: '2026-11-23 10:15', actor: 'Carlos Mendoza (Administrador)', action: 'TIMBRADO_CFDI', detail: 'Comprobante INV-1041 certificado en PAC sandbox.' },
-    { ts: '2026-11-23 11:02', actor: 'Laura Sánchez (Facturista)', action: 'PAGO_REGISTRADO', detail: 'Abono de $40,000.00 aplicado a INV-1040.' }
-  ]
+  audit: []
 };
 
 const VIEW_PERMISSIONS = {
@@ -48,13 +41,6 @@ function showToast(message, type = 'info') {
   el.textContent = message;
   document.getElementById('toastContainer').appendChild(el);
   setTimeout(() => el.remove(), 3500);
-}
-
-function logAudit(action, detail) {
-  const now = new Date().toISOString().slice(0, 16).replace('T', ' ');
-  const actor = state.currentUser ? `${state.currentUser.name} (${state.currentUser.role})` : 'Sistema';
-  state.audit.unshift({ ts: now, actor, action, detail });
-  renderAudit();
 }
 
 function hasRole(allowedRoles) {
@@ -114,15 +100,11 @@ async function login(email, password) {
   state.token = data.token;
   state.currentUser = { id: user.id, name: user.nombre, email: user.email, role: user.rol };
   sessionStorage.setItem('facturpro_session', JSON.stringify({ token: state.token, user: state.currentUser }));
-  logAudit('INICIO_SESION', `Acceso autorizado al sistema con rol ${user.rol}.`);
   enterApp();
   return { ok: true };
 }
 
 function logout() {
-  if (state.currentUser) {
-    logAudit('CIERRE_SESION', `El usuario ${state.currentUser.email} cerró sesión.`);
-  }
   state.currentUser = null;
   state.token = null;
   sessionStorage.removeItem('facturpro_session');
@@ -150,8 +132,6 @@ function enterApp() {
   renderDashboard();
   renderInvoices();
   renderCatalogs();
-  renderUsers();
-  renderAudit();
   switchView('dashboard');
 }
 
@@ -163,6 +143,11 @@ function switchView(viewName) {
   }
 
   state.currentView = viewName;
+  // Usuarios y bitácora se recargan cada vez que se entra al módulo
+  if (viewName === 'administracion') {
+    renderUsers();
+    renderAudit();
+  }
   Object.keys(VIEW_PERMISSIONS).forEach((v) => {
     document.getElementById(`view-${v}`).classList.toggle('hidden', v !== viewName);
   });
@@ -430,7 +415,6 @@ async function renderInvoices() {
       const res = await api(`/facturas/${inv.dbId}/cancelar`, { method: 'POST' });
       if (!res) return;
 
-      logAudit('CANCELACION_CFDI', `Se canceló el comprobante ${inv.id} ante el PAC.`);
       showToast(`Comprobante ${inv.id} cancelado.`, 'warn');
       renderInvoices();
       renderDashboard();
@@ -460,8 +444,13 @@ function renderCatalogs() {
   `).join('');
 }
 
-function renderUsers() {
+async function renderUsers() {
   if (!hasRole(['Administrador'])) return;
+  const usuarios = await api('/usuarios');
+  if (!usuarios) return;
+
+  state.users = usuarios.map((u) => ({ id: u.id, name: u.nombre, email: u.email, role: u.rol, active: u.activo }));
+
   document.getElementById('usersTableBody').innerHTML = state.users.map((u) => `
     <tr>
       <td class="py-2.5 px-3 font-medium">${escapeHtml(u.name)}</td>
@@ -483,18 +472,30 @@ function renderUsers() {
   `).join('');
 
   document.querySelectorAll('.btn-toggle-user').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const target = state.users.find((u) => u.id === Number(btn.dataset.toggleUser));
       if (!target) return;
-      target.active = !target.active;
-      logAudit('ESTADO_USUARIO', `Usuario ${target.email} marcado como ${target.active ? 'Activo' : 'Suspendido'}.`);
+      const res = await api(`/usuarios/${target.id}/estado`, { method: 'POST' });
+      if (!res) return;
       renderUsers();
+      renderAudit();
       showToast(`Estado actualizado para ${target.name}.`, 'info');
     });
   });
 }
 
-function renderAudit() {
+async function renderAudit() {
+  if (!hasRole(['Administrador'])) return;
+  const eventos = await api('/bitacora');
+  if (!eventos) return;
+
+  state.audit = eventos.map((e) => ({
+    ts: e.fecha.slice(0, 16).replace('T', ' '),
+    actor: e.actor || 'Sistema',
+    action: e.accion,
+    detail: e.detalle || ''
+  }));
+
   document.getElementById('auditTableBody').innerHTML = state.audit.map((a) => `
     <tr>
       <td class="py-2 px-3 font-mono text-xs text-slate-500">${escapeHtml(a.ts)}</td>
@@ -595,7 +596,6 @@ document.getElementById('invoiceForm').addEventListener('submit', async (e) => {
   if (!factura) return;
 
   const sentEmail = document.getElementById('chkSendEmail').checked ? ` y enviado a ${body.correoEnvio}` : '';
-  logAudit('EMISION_CFDI', `Factura ${factura.folio} timbrada por ${currency(factura.total)}${sentEmail}.`);
   showToast(`Factura ${factura.folio} timbrada correctamente${sentEmail}.`, 'success');
 
   loadCatalogs();
@@ -625,7 +625,6 @@ document.getElementById('paymentForm').addEventListener('submit', async (e) => {
   });
   if (!res) return;
 
-  logAudit('COMPLEMENTO_PAGO', `Pago de ${currency(amount)} registrado en ${res.folio}. Saldo restante: ${currency(res.saldo)}.`);
   showToast(`Pago aplicado a ${res.folio}.`, 'success');
   document.getElementById('closePayModal').click();
   renderInvoices();
@@ -648,7 +647,6 @@ document.getElementById('clientForm').addEventListener('submit', async (e) => {
   });
   if (!cliente) return;
 
-  logAudit('ALTA_CLIENTE', `Cliente ${cliente.razonSocial} registrado.`);
   e.target.reset();
   loadCatalogs();
   showToast('Cliente fiscal guardado.', 'success');
@@ -670,34 +668,30 @@ document.getElementById('productForm').addEventListener('submit', async (e) => {
   });
   if (!producto) return;
 
-  logAudit('ALTA_PRODUCTO', `Producto "${producto.descripcion}" registrado.`);
   e.target.reset();
   loadCatalogs();
   showToast('Producto/servicio guardado.', 'success');
 });
 
-document.getElementById('userForm').addEventListener('submit', (e) => {
+document.getElementById('userForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!hasRole(['Administrador'])) return showToast('Solo el Administrador puede crear usuarios.', 'warn');
 
-  const email = document.getElementById('usrEmail').value.trim().toLowerCase();
-  if (state.users.some((u) => u.email.toLowerCase() === email)) {
-    return showToast('Ya existe un usuario con ese correo.', 'warn');
-  }
+  const usuario = await api('/usuarios', {
+    method: 'POST',
+    body: JSON.stringify({
+      nombre: document.getElementById('usrName').value,
+      email: document.getElementById('usrEmail').value,
+      rol: document.getElementById('usrRole').value,
+      password: document.getElementById('usrPass').value
+    })
+  });
+  if (!usuario) return;
 
-  const newUser = {
-    id: Date.now(),
-    name: document.getElementById('usrName').value.trim(),
-    email,
-    role: document.getElementById('usrRole').value,
-    pass: document.getElementById('usrPass').value,
-    active: true
-  };
-  state.users.push(newUser);
-  logAudit('ALTA_USUARIO', `Se creó el usuario ${newUser.email} con rol ${newUser.role}.`);
   e.target.reset();
   renderUsers();
-  showToast(`Usuario ${newUser.name} creado correctamente.`, 'success');
+  renderAudit();
+  showToast(`Usuario ${usuario.nombre} creado correctamente.`, 'success');
 });
 
 // Restaurar sesión activa si se recarga la pestaña
