@@ -7,6 +7,7 @@ const API_URL = 'http://localhost:5219/api';
 const state = {
   currentUser: null,
   token: null,
+  report: [],
   currentView: 'dashboard',
   currentStep: 1,
   users: [
@@ -190,9 +191,37 @@ function switchView(viewName) {
 
 /* ==================== RENDERIZADO DE MÓDULOS ==================== */
 
-function renderDashboard() {
+async function renderDashboard() {
   const filter = document.getElementById('filterStatus').value;
-  const rows = state.invoices.filter((inv) => filter === 'ALL' || inv.status === filter);
+  const query = filter === 'ALL' ? '' : `?estado=${filter}`;
+
+  let res;
+  try {
+    res = await fetch(`${API_URL}/tablero${query}`, {
+      headers: { Authorization: `Bearer ${state.token}` }
+    });
+  } catch (_) {
+    return showToast('No se pudo conectar con el servidor.', 'warn');
+  }
+  if (res.status === 401) {
+    showToast('Tu sesión expiró. Inicia sesión de nuevo.', 'warn');
+    return logout();
+  }
+  if (!res.ok) return showToast('No se pudo cargar el tablero.', 'warn');
+
+  const data = await res.json();
+  const rows = data.facturas.map((f) => ({
+    id: f.folio,
+    uuid: f.uuid || '',
+    clientName: f.cliente,
+    rfc: f.rfc,
+    date: f.fecha.slice(0, 10),
+    total: f.total,
+    balance: f.saldo,
+    status: f.estado
+  }));
+  state.report = rows;
+
   const badgeMap = {
     TIMBRADA: 'bg-blue-100 text-blue-800',
     PAGADA: 'bg-emerald-100 text-emerald-800',
@@ -210,15 +239,11 @@ function renderDashboard() {
     </tr>
   `).join('');
 
-  const activeInvoices = state.invoices.filter((i) => i.status !== 'CANCELADA');
-  const totalVentas = activeInvoices.reduce((acc, i) => acc + i.total, 0);
-  const totalPendiente = activeInvoices.reduce((acc, i) => acc + i.balance, 0);
-  const totalCobrado = totalVentas - totalPendiente;
-
-  document.getElementById('kpiVentas').textContent = currency(totalVentas);
-  document.getElementById('kpiCobranza').textContent = currency(totalCobrado);
-  document.getElementById('kpiPendiente').textContent = currency(totalPendiente);
-  document.getElementById('kpiTimbrados').textContent = String(activeInvoices.length);
+  const kpi = data.indicadores;
+  document.getElementById('kpiVentas').textContent = currency(kpi.ventas);
+  document.getElementById('kpiCobranza').textContent = currency(kpi.cobranza);
+  document.getElementById('kpiPendiente').textContent = currency(kpi.pendiente);
+  document.getElementById('kpiTimbrados').textContent = String(kpi.timbrados);
 }
 
 function populateClientSelect() {
@@ -472,7 +497,7 @@ document.getElementById('filterStatus').addEventListener('change', renderDashboa
 
 document.getElementById('btnExportCsv').addEventListener('click', () => {
   const headers = ['Folio,UUID,Cliente,RFC,Fecha,Total,Saldo,Estatus'];
-  const lines = state.invoices.map((i) => [i.id, i.uuid, `"${i.clientName}"`, i.rfc, i.date, i.total, i.balance, i.status].join(','));
+  const lines = state.report.map((i) => [i.id, i.uuid, `"${i.clientName}"`, i.rfc, i.date, i.total, i.balance, i.status].join(','));
   const blob = new Blob([headers.concat(lines).join('\n')], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

@@ -1,3 +1,4 @@
+SET NAMES utf8mb4;
 USE facturpro_db;
 
 INSERT INTO roles (nombre, descripcion) VALUES
