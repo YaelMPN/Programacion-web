@@ -16,17 +16,9 @@ const state = {
     { id: 2, name: 'Laura Sánchez', email: 'facturista@facturpro.mx', pass: 'Fact123*', role: 'Facturista', active: true },
     { id: 3, name: 'Roberto Díaz', email: 'consulta@facturpro.mx', pass: 'Cons123*', role: 'Consulta', active: true }
   ],
-  clients: [
-    { id: 1, rfc: 'GRU980412AB1', name: 'Grupo Industrial del Centro S.A. de C.V.', regimen: '601', cp: '06600', email: 'cxp@grupoindustrial.mx' },
-    { id: 2, rfc: 'LOG020915XY9', name: 'Logística y Distribución Metropolitana S.A.', regimen: '601', cp: '54000', email: 'facturas@logistica-metro.com' }
-  ],
-  products: [
-    { id: 1, sat: '81111500', unit: 'E48', desc: 'Licenciamiento y soporte de software empresarial', price: 25000, iva: 16 },
-    { id: 2, sat: '78101800', unit: 'E48', desc: 'Servicio de distribución y logística regional', price: 14500, iva: 16 }
-  ],
-  concepts: [
-    { productId: 1, desc: 'Licenciamiento y soporte de software empresarial', qty: '', price: '', discount: '', ivaRate: 16, retRate: 1.25 }
-  ],
+  clients: [],
+  products: [],
+  concepts: [],
   invoices: [],
   audit: [
     { ts: '2026-11-23 10:15', actor: 'Carlos Mendoza (Administrador)', action: 'TIMBRADO_CFDI', detail: 'Comprobante INV-1041 certificado en PAC sandbox.' },
@@ -255,6 +247,17 @@ async function loadCatalogs() {
   populateSeriesSelect();
   populateClientSelect();
   renderCatalogs();
+
+  // Primer concepto con el primer producto del catálogo
+  if (state.concepts.length === 0 && state.products[0]) {
+    state.concepts.push(newConcept(state.products[0]));
+    renderConcepts();
+  }
+}
+
+// Concepto nuevo: precio del catálogo; cantidad y descuento vacíos
+function newConcept(prod) {
+  return { productId: prod.id, desc: prod.desc, qty: '', price: prod.price, discount: '', ivaRate: 16, retRate: 1.25 };
 }
 
 function populateSeriesSelect() {
@@ -555,15 +558,8 @@ document.getElementById('backToStep2').addEventListener('click', () => setStep(2
 
 document.getElementById('btnAddConcept').addEventListener('click', () => {
   const baseProd = state.products[1] || state.products[0];
-  state.concepts.push({
-    productId: baseProd.id,
-    desc: baseProd.desc,
-    qty: '',
-    price: '',
-    discount: '',
-    ivaRate: 16,
-    retRate: 1.25
-  });
+  if (!baseProd) return showToast('No hay productos en el catálogo.', 'warn');
+  state.concepts.push(newConcept(baseProd));
   renderConcepts();
 });
 
@@ -636,38 +632,47 @@ document.getElementById('paymentForm').addEventListener('submit', async (e) => {
   renderDashboard();
 });
 
-document.getElementById('clientForm').addEventListener('submit', (e) => {
+document.getElementById('clientForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!canOperateInvoices()) return showToast('Sin permisos para agregar clientes.', 'warn');
-  state.clients.push({
-    id: Date.now(),
-    rfc: document.getElementById('cliRfc').value.trim().toUpperCase(),
-    name: document.getElementById('cliName').value.trim(),
-    regimen: document.getElementById('cliRegimen').value.trim(),
-    cp: document.getElementById('cliCp').value.trim(),
-    email: document.getElementById('cliEmail').value.trim()
+
+  const cliente = await api('/clientes', {
+    method: 'POST',
+    body: JSON.stringify({
+      rfc: document.getElementById('cliRfc').value,
+      razonSocial: document.getElementById('cliName').value,
+      regimenFiscal: document.getElementById('cliRegimen').value,
+      codigoPostal: document.getElementById('cliCp').value,
+      email: document.getElementById('cliEmail').value
+    })
   });
-  logAudit('ALTA_CLIENTE', `Cliente ${document.getElementById('cliName').value.trim()} registrado.`);
+  if (!cliente) return;
+
+  logAudit('ALTA_CLIENTE', `Cliente ${cliente.razonSocial} registrado.`);
   e.target.reset();
-  renderCatalogs();
-  populateClientSelect();
+  loadCatalogs();
   showToast('Cliente fiscal guardado.', 'success');
 });
 
-document.getElementById('productForm').addEventListener('submit', (e) => {
+document.getElementById('productForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!canOperateInvoices()) return showToast('Sin permisos para agregar productos.', 'warn');
-  state.products.push({
-    id: Date.now(),
-    sat: document.getElementById('prodSat').value.trim(),
-    unit: document.getElementById('prodUnit').value.trim().toUpperCase(),
-    desc: document.getElementById('prodDesc').value.trim(),
-    price: Number(document.getElementById('prodPrice').value),
-    iva: Number(document.getElementById('prodIva').value)
+
+  const producto = await api('/productos', {
+    method: 'POST',
+    body: JSON.stringify({
+      claveSat: document.getElementById('prodSat').value,
+      claveUnidad: document.getElementById('prodUnit').value,
+      descripcion: document.getElementById('prodDesc').value,
+      precioUnitario: Number(document.getElementById('prodPrice').value),
+      tasaIva: Number(document.getElementById('prodIva').value)
+    })
   });
-  logAudit('ALTA_PRODUCTO', `Producto "${document.getElementById('prodDesc').value.trim()}" registrado.`);
+  if (!producto) return;
+
+  logAudit('ALTA_PRODUCTO', `Producto "${producto.descripcion}" registrado.`);
   e.target.reset();
-  renderCatalogs();
+  loadCatalogs();
   showToast('Producto/servicio guardado.', 'success');
 });
 

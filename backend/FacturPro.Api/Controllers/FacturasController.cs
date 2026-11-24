@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using FacturPro.Api.Data;
 using FacturPro.Api.DTOs;
 using FacturPro.Api.Models;
@@ -11,14 +10,12 @@ namespace FacturPro.Api.Controllers;
 
 [ApiController]
 [Route("api/facturas")]
-public class FacturasController : ControllerBase
+public class FacturasController : BaseController
 {
-    private readonly AppDbContext _db;
     private readonly TimbradoService _timbrado;
 
-    public FacturasController(AppDbContext db, TimbradoService timbrado)
+    public FacturasController(AppDbContext db, TimbradoService timbrado) : base(db)
     {
-        _db = db;
         _timbrado = timbrado;
     }
 
@@ -203,21 +200,5 @@ public class FacturasController : ControllerBase
         await transaccion.CommitAsync();
 
         return Ok(new EmitirFacturaResponse(factura.IdFactura, factura.FolioCompleto, factura.UuidFiscal, total, factura.Estado));
-    }
-
-    private int UsuarioActualId() => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-
-    private void RegistrarBitacora(string accion, string entidad, string idRegistro, string detalle)
-    {
-        _db.Bitacora.Add(new BitacoraAuditoria
-        {
-            IdUsuario = UsuarioActualId(),
-            ActorResumen = $"{User.FindFirstValue(ClaimTypes.Name)} ({User.FindFirstValue(ClaimTypes.Role)})",
-            Accion = accion,
-            Entidad = entidad,
-            IdRegistro = idRegistro,
-            Detalle = detalle,
-            IpOrigen = HttpContext.Connection.RemoteIpAddress?.ToString()
-        });
     }
 }
