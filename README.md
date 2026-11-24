@@ -4,6 +4,8 @@ Sistema Web de Facturación diseñado para gestionar el ciclo completo de emisi�
 
 ## Estado actual del proyecto
 
+
+
 Actualmente el repositorio cuenta con un **prototipo funcional en el frontend** construido con **HTML5, Tailwind CSS y JavaScript**, el cual incluye de forma simulada:
 
 - Gestión de acceso y vistas por **roles**
@@ -12,7 +14,7 @@ Actualmente el repositorio cuenta con un **prototipo funcional en el frontend** 
 - Registro y seguimiento de **pagos**
 - Módulo de **auditoría** de acciones
 
-La capa de backend y la persistencia en base de datos relacional se encuentran en preparación bajo la estructura base del proyecto.
+La **base de datos relacional en MySQL 8.0** (11 tablas, índices, datos iniciales y entorno en contenedores) ya se encuentra lista y verificada en `database/`. La capa de backend (API REST) se encuentra actualmente en desarrollo
 
 ## Estructura del repositorio
 
@@ -30,6 +32,8 @@ La capa de backend y la persistencia en base de datos relacional se encuentran e
 ```
 
 ## Base de datos local (Docker Compose / Podman Compose)
+
+> **Nota:** Al iniciar el contenedor por primera vez, `docker-compose.yml` ejecuta automáticamente `database/01_schema.sql` y `database/02_seed.sql`. Para detalles de conexión, mapeo con el frontend y solución de errores frecuentes, consulta la guía técnica en [`database/README.md`](database/README.md).
 
 ### 1. Configurar variables de entorno
 

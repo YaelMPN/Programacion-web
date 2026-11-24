@@ -1,21 +1,16 @@
 services:
   db:
-    image: mysql:8.0
+    image: docker.io/library/mysql:8.0
     container_name: facturpro_db
     restart: unless-stopped
     env_file:
       - .env
-    environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-facturpro_db}
-      MYSQL_USER: ${MYSQL_USER}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
     ports:
       - "${MYSQL_PORT:-3306}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
-      # Nota: Descomentar esta línea cuando existan los scripts .sql de inicialización en ./database
-      # - ./database:/docker-entrypoint-initdb.d:ro
+      - ./database/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro,z
+      - ./database/02_seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro,z
     healthcheck:
       test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -u root"]
       interval: 10s
