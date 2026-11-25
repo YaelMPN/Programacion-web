@@ -49,9 +49,9 @@ Al iniciar por primera vez, MySQL ejecuta automáticamente `01_schema.sql` (crea
 
 ## 3. Reglas importantes para el equipo de Backend
 
-* **No subir `.env` a Git:** está ignorado en `.gitignore`. Cada integrante utiliza su propio `.env` local.
+* **No subir `.env` a Git:** está ignorado en `.gitignore`. Cada integrante utiliza su propio `.env` local (evita dejar espacios al final de los valores, por ejemplo `MYSQL_USER=usuario`). Para configurar las credenciales en la API .NET sin subirlas a Git, consulta [`../backend/README.md`](../backend/README.md).
 * **No modificar tablas a mano:** si se necesita agregar o cambiar una columna, se actualiza `01_schema.sql` y se coordina con BD/DevOps para mantener sincronizado el diccionario de datos.
-* **Si modificas los scripts `.sql`:** MySQL solo ejecuta los scripts de inicialización cuando el volumen está vacío. Para aplicar cambios desde cero ejecuta:
+* **Si modificas los scripts `.sql` o cambias `MYSQL_USER` / `MYSQL_PASSWORD` en `.env`:** MySQL solo ejecuta los scripts de inicialización y crea el usuario del `.env` cuando el volumen está vacío. Si ya habías levantado el contenedor antes, recrea el volumen desde cero:
 
 ```bash
 docker compose down -v && docker compose up -d
@@ -87,6 +87,7 @@ podman compose down -v && podman compose up -d
 * **`Public Key Retrieval is not allowed` (DataGrip / JDBC / Java):** en las propiedades avanzadas de conexión activa `allowPublicKeyRetrieval=true`.
 * **`port is already allocated` (puerto 3306 ocupado):** detén cualquier servicio local de MySQL/MariaDB o cambia `MYSQL_PORT=3307` en tu `.env`.
 * **Error de permisos en Linux/Fedora (SELinux):** en `docker-compose.yml` los montajes `.sql` ya incluyen `:ro,z` para compatibilidad con SELinux.
+* **`Access denied for user '...'` desde el Backend:** si cambiaste `MYSQL_USER` o `MYSQL_PASSWORD` en `.env` después de haber creado el volumen, MySQL sigue conservando el usuario anterior. Verifica que `.env` y `dotnet user-secrets` coincidan y recrea el volumen con `docker compose down -v && docker compose up -d` (o `podman compose down -v && podman compose up -d`).
 * **No aparecen las 11 tablas:** el volumen ya existía antes de cargar los scripts `.sql`; reinicia limpio con `docker compose down -v && docker compose up -d`.
 
 ---

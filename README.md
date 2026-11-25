@@ -4,82 +4,172 @@ Sistema Web de Facturación diseñado para gestionar el ciclo completo de emisi�
 
 ## Estado actual del proyecto
 
+El proyecto ya cuenta con las tres capas funcionando e integradas en local:
 
-
-Actualmente el repositorio cuenta con un **prototipo funcional en el frontend** construido con **HTML5, Tailwind CSS y JavaScript**, el cual incluye de forma simulada:
-
-- Gestión de acceso y vistas por **roles**
-- **Flujo de facturación en 3 pasos**
-- Administración de **catálogos** (clientes, productos/servicios)
-- Registro y seguimiento de **pagos**
-- Módulo de **auditoría** de acciones
-
-La **base de datos relacional en MySQL 8.0** (11 tablas, índices, datos iniciales y entorno en contenedores) ya se encuentra lista y verificada en `database/`. La capa de backend (API REST) se encuentra actualmente en desarrollo
+- **Base de datos relacional (`database/`):** MySQL 8.0 en contenedores (11 tablas, índices, datos semilla iniciales y healthcheck).
+- **Backend API REST (`backend/FacturPro.Api/`):** ASP.NET Core (.NET 8) conectado a MySQL mediante Entity Framework Core (Pomelo), con autenticación JWT por roles, transacciones para emisión/pagos, bitácora de auditoría, CORS habilitado y Swagger UI. *(Timbrado simulado en `TimbradoService` y contraseñas temporales en texto plano pendientes de migrar a BCrypt.)*
+- **Frontend (`frontend/`):** Aplicación web en HTML5, Tailwind CSS y JavaScript conectada a la API (`http://localhost:5219/api`) con vistas por rol, flujo de facturación en 3 pasos, catálogos, registro de pagos y bitácora de auditoría.
 
 ## Estructura del repositorio
 
 ```text
 .
-├── frontend/               # Prototipo web actual (index.html, app.js, styles.css)
-├── backend/                # Código fuente de la API y lógica de negocio (en preparación)
-├── database/               # Scripts SQL de esquema, migraciones y datos iniciales
-│   └── backups/            # Respaldos locales de la base de datos (archivos .sql ignorados por Git)
-├── docs/                   # Documentación técnica, diagramas y especificaciones
-├── .env.example            # Plantilla de variables de entorno para MySQL 8.0
-├── .gitignore              # Exclusiones de control de versiones
-├── docker-compose.yml      # Orquestación local del servicio MySQL 8.0
-└── README.md               # Documentación principal del proyecto
+├── frontend/                   # Aplicación web (index.html, app.js, styles.css)
+├── backend/
+│   ├── FacturPro.Api/          # API REST en ASP.NET Core (.NET 8)
+│   └── README.md               # Guía detallada de configuración, endpoints y troubleshooting del backend
+├── database/
+│   ├── 01_schema.sql           # Esquema relacional (11 tablas e índices)
+│   ├── 02_seed.sql             # Datos iniciales y usuarios de prueba
+│   ├── backups/                # Respaldos locales .sql (ignorados por Git)
+│   └── README.md               # Guía detallada de MySQL, mapeo y solución de errores de BD
+├── docs/                       # Documentación técnica y diagrama ER
+├── .env.example                # Plantilla de variables de entorno para MySQL 8.0
+├── .gitignore                  # Exclusiones de control de versiones
+├── docker-compose.yml          # Orquestación local del servicio MySQL 8.0
+└── README.md                   # Documentación principal del proyecto
 ```
 
-## Base de datos local (Docker Compose / Podman Compose)
+---
 
-> **Nota:** Al iniciar el contenedor por primera vez, `docker-compose.yml` ejecuta automáticamente `database/01_schema.sql` y `database/02_seed.sql`. Para detalles de conexión, mapeo con el frontend y solución de errores frecuentes, consulta la guía técnica en [`database/README.md`](database/README.md).
+## Requisitos
 
-### 1. Configurar variables de entorno
+- **Docker Desktop** (o **Podman** en Linux / **Colima** en macOS)
+- **SDK de .NET 8** — verificar con `dotnet --version` (debe ser `8.x`)
+- **Python 3** (para servir los archivos estáticos del frontend, o la extensión Live Server de VS Code)
+- **Git**
 
-Copia la plantilla `.env.example` hacia `.env` en la raíz del proyecto y ajusta las credenciales según tu entorno local:
+---
+
+## Cómo levantar el proyecto completo (en orden)
+
+> Para detalles avanzados y errores frecuentes de cada capa, consulta [`database/README.md`](database/README.md) y [`backend/README.md`](backend/README.md).
+
+### Paso 1. Ubicarse en la rama con el backend actualizado
+
+*(Mientras el backend siga en la rama `feature` antes de integrarse a `develop`/`main`:)*
 
 ```bash
+git fetch origin
+git checkout feature
+git pull
+```
+
+### Paso 2. Crear y configurar `.env` (en la raíz del proyecto)
+
+```bash
+# Linux / macOS
 cp .env.example .env
+
+# Windows (CMD)
+copy .env.example .env
 ```
 
-Variables disponibles en `.env.example`:
+Edita `.env` con tus credenciales locales (sin dejar espacios al final de cada línea):
 
-- `MYSQL_ROOT_PASSWORD`: contraseña del usuario `root` de MySQL.
-- `MYSQL_DATABASE`: nombre de la base de datos (por defecto `facturpro_db`).
-- `MYSQL_USER`: usuario de aplicación.
-- `MYSQL_PASSWORD`: contraseña del usuario de aplicación.
-- `MYSQL_PORT`: puerto expuesto en el host (por defecto `3306`).
-
-### 2. Levantar el servicio de base de datos
-
-Con **Docker Compose**:
-
-```bash
-docker compose up -d
+```env
+MYSQL_ROOT_PASSWORD=root123
+MYSQL_DATABASE=facturpro_db
+MYSQL_USER=facturpro
+MYSQL_PASSWORD=facturpro123
+MYSQL_PORT=3306
 ```
 
-Con **Podman Compose**:
+- `MYSQL_DATABASE` debe mantenerse como `facturpro_db`.
+- Si ya tienes otro MySQL usando el puerto `3306`, cambia a `MYSQL_PORT=3307`.
+
+### Paso 3. Levantar la Base de Datos (desde la raíz del proyecto)
+
+- **Primera vez** (o si cambiaste `.env` / los scripts `.sql` y necesitas reinicializar el volumen):
+  ```bash
+  # Con Docker
+  docker compose down -v && docker compose up -d
+
+  # Con Podman
+  podman compose down -v && podman compose up -d
+  ```
+- **Arranque normal diario** (conservando tus datos existentes):
+  ```bash
+  # Con Docker
+  docker compose up -d
+
+  # Con Podman
+  podman compose up -d
+  ```
+
+Espera ~25–30 segundos y verifica que `facturpro_db` muestre estado **`(healthy)`**:
 
 ```bash
-podman compose up -d
-```
-
-### 3. Verificar estado y detener el servicio
-
-```bash
-# Verificar el estado y healthcheck del contenedor
 docker compose ps
-# o con Podman:
+# o:
 podman compose ps
-
-# Detener los contenedores conservando el volumen persistente (mysql_data)
-docker compose down
-# o con Podman:
-podman compose down
 ```
 
-> **Nota:** En `docker-compose.yml`, el montaje `./database:/docker-entrypoint-initdb.d:ro` permanece comentado de forma temporal y se activará cuando se agreguen los scripts `.sql` iniciales en `database/`.
+### Paso 4. Configurar los secretos del Backend (solo la primera vez o si cambias `.env`)
+
+Las credenciales del backend **no van en `appsettings.json`**; se guardan localmente fuera de Git con `dotnet user-secrets`. Usa el **mismo puerto, usuario y contraseña** de tu `.env`:
+
+```bash
+cd backend/FacturPro.Api
+
+dotnet user-secrets set "ConnectionStrings:FacturPro" "Server=127.0.0.1;Port=3306;Database=facturpro_db;User=facturpro;Password=facturpro123"
+
+dotnet user-secrets set "Jwt:Key" "una_clave_cualquiera_de_al_menos_32_caracteres_123"
+
+# Verificar que quedaron guardados
+dotnet user-secrets list
+```
+
+### Paso 5. Levantar el Backend (en `backend/FacturPro.Api`)
+
+```bash
+cd backend/FacturPro.Api
+dotnet run --launch-profile http
+```
+
+- Verifica que responde abriendo **`http://localhost:5219/swagger`**. *(Es normal que `http://localhost:5219/` devuelva `404` porque no hay ruta raíz.)*
+- **Nota para Linux (`inotify`):** si `dotnet run` compila y se cierra con `The configured user limit (128) on the number of inotify instances has been reached`, arráncalo con `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --launch-profile http` o sube el límite de forma permanente (ver [`backend/README.md`](backend/README.md#6-solución-a-problemas-comunes)).
+
+### Paso 6. Levantar el Frontend (en otra terminal, desde `frontend/`)
+
+```bash
+cd frontend
+python3 -m http.server 5500
+# En Windows suele ser: python -m http.server 5500
+```
+
+Abre **`http://127.0.0.1:5500`** en el navegador *(también funciona con la extensión Live Server de VS Code)*.
+
+---
+
+## Usuarios de prueba
+
+| Rol | Correo | Contraseña |
+|---|---|---|
+| Administrador | `admin@facturpro.mx` | `Admin123*` |
+| Facturista | `facturista@facturpro.mx` | `Fact123*` |
+| Consulta | `consulta@facturpro.mx` | `Cons123*` |
+
+---
+
+## Cómo apagar todo correctamente (antes de cerrar el IDE)
+
+Sigue este orden para cerrar los servicios limpiamente y evitar puertos bloqueados o procesos huérfanos:
+
+1. **Detener el Frontend:** en la terminal de `python3 -m http.server 5500`, presiona **`Ctrl + C`**.
+2. **Detener el Backend:** en la terminal de `dotnet run --launch-profile http`, presiona **`Ctrl + C`**.
+3. **Detener la Base de Datos** (desde la **raíz del proyecto**):
+   ```bash
+   # Con Docker (sin -v para conservar los datos)
+   docker compose down
+
+   # Con Podman (sin -v para conservar los datos)
+   podman compose down
+   ```
+   > **Ojo:** no agregues `-v` en el apagado normal porque `-v` borra el volumen `mysql_data` y reinicia la base de datos desde cero.
+4. **Verificación opcional:** ejecuta `docker ps` o `podman ps` para confirmar que `facturpro_db` ya no está activo. Después ya puedes cerrar tu IDE normalmente.
+
+---
 
 ## Flujo de ramas Git
 
