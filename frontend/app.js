@@ -1,7 +1,7 @@
 /**
  * Configuración dinámica de API para entorno local y Azure App Service.
  */
-const PROD_API_URL = "https://facturpro-api-2026-duh6athnhxbpfc7.eastus-01.azurewebsites.net";
+const PROD_API_URL = "https://facturpro-api-2026-duh6athnhxbpfzc7.eastus-01.azurewebsites.net/api";
 const IS_LOCAL_HOST = ['localhost', '127.0.0.1'].includes(window.location.hostname);
 const API_URL = IS_LOCAL_HOST ? 'http://localhost:5219/api' : PROD_API_URL;
 
