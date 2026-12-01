@@ -379,7 +379,7 @@ async function downloadComprobante(dbId, folio, formato) {
 async function login(email, password) {
   let res;
   try {
-    res = await fetch(`${API_URL}/api/auth/login`, {
+    res = await fetch(`${API_URL}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password })
