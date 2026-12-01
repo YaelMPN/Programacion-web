@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FacturPro Web — Facturación Electrónica CFDI 4.0</title>
-  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -17,9 +17,7 @@
   <section id="loginScreen" class="min-h-screen w-full max-w-full overflow-x-hidden flex items-center justify-center p-4 bg-slate-900">
     <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
       <div class="bg-slate-950 px-5 sm:px-6 py-5 text-white">
-        <span class="text-xs uppercase tracking-wider text-blue-400 font-semibold">CFDI 4.0 • Acceso Seguro</span>
-        <h1 class="text-xl font-bold mt-0.5">FacturPro Web</h1>
-        <p class="text-xs text-slate-400 mt-1">Inicia sesión con tus credenciales corporativas</p>
+        <h1 class="text-xl font-bold">FacturPro Web</h1>
       </div>
 
       <form id="loginForm" novalidate class="p-5 sm:p-6 space-y-4">
@@ -40,25 +38,6 @@
         <button type="submit" class="w-full bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm py-2.5 rounded-lg transition">
           Iniciar sesión
         </button>
-
-        <!-- Chips discretos de acceso rápido para demostración -->
-        <div class="pt-3 border-t border-slate-200">
-          <p class="text-[11px] font-medium text-slate-400 mb-2">Acceso rápido (Entorno de demostración)</p>
-          <div class="flex flex-wrap gap-2">
-            <button type="button" data-demo-email="admin@facturpro.mx" data-demo-pass="Admin123*"
-              class="demo-fill px-3 py-1.5 rounded-full text-xs font-medium border border-slate-200 text-slate-700 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition">
-              Administrador
-            </button>
-            <button type="button" data-demo-email="facturista@facturpro.mx" data-demo-pass="Fact123*"
-              class="demo-fill px-3 py-1.5 rounded-full text-xs font-medium border border-slate-200 text-slate-700 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition">
-              Facturista
-            </button>
-            <button type="button" data-demo-email="consulta@facturpro.mx" data-demo-pass="Cons123*"
-              class="demo-fill px-3 py-1.5 rounded-full text-xs font-medium border border-slate-200 text-slate-700 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition">
-              Consulta
-            </button>
-          </div>
-        </div>
       </form>
     </div>
   </section>
@@ -126,12 +105,12 @@
             &#9776;
           </button>
           <div class="min-w-0 flex-1">
-            <h2 id="viewTitle" class="text-lg sm:text-xl font-bold text-slate-900 break-words">Tablero y Reportes</h2>
-            <p id="viewSubtitle" class="text-xs text-slate-500 break-words">Resumen acumulado de ventas, cobranza, saldos pendientes y exportación</p>
+            <h2 id="viewTitle" class="text-lg sm:text-xl font-bold text-slate-900 break-words">Tablero</h2>
+            <p id="viewSubtitle" class="hidden sm:block text-xs text-slate-500 break-words">Resumen de ventas, cobranza y saldos</p>
           </div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <button id="btnQuickInvoice" data-roles="Administrador,Facturista" class="whitespace-nowrap bg-blue-700 hover:bg-blue-800 text-white text-sm font-medium px-3.5 py-2 rounded-lg transition">
+          <button id="btnQuickInvoice" data-roles="Administrador,Facturista" class="shrink-0 whitespace-nowrap bg-blue-700 hover:bg-blue-800 text-white text-sm font-medium px-3.5 py-2 rounded-lg transition">
             + Nueva Factura
           </button>
         </div>
@@ -166,8 +145,8 @@
           <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5 w-full max-w-full min-w-0">
             <div class="flex flex-wrap items-center justify-between gap-3 mb-4 min-w-0">
               <div class="min-w-0">
-                <h3 class="font-semibold text-slate-900 break-words">Reporte de ventas y cobranza por cliente</h3>
-                <p class="text-xs text-slate-500 break-words">Filtra por estatus y exporta a Excel (CSV) o imprime el reporte</p>
+                <h3 class="font-semibold text-slate-900 break-words">Reporte de ventas y cobranza</h3>
+                <p class="text-xs text-slate-500 break-words">Filtra por estatus, exporta a CSV o imprime</p>
               </div>
               <div class="flex flex-wrap items-center gap-2 max-w-full min-w-0">
                 <select id="filterStatus" class="max-w-full border border-slate-300 rounded-lg text-sm px-3 py-1.5">
@@ -214,7 +193,7 @@
                 Paso 2: Conceptos e Impuestos
               </div>
               <div id="stepIndicator-3" class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-slate-500 min-w-0 break-words">
-                Paso 3: Certificación CFDI 4.0 y Envío
+                Paso 3: Certificación y Envío
               </div>
             </div>
           </div>
@@ -222,7 +201,7 @@
           <form id="invoiceForm" novalidate class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-6 w-full max-w-full min-w-0">
             <!-- Paso 1 -->
             <div id="step-1" class="space-y-4 min-w-0">
-              <h3 class="text-base font-bold text-slate-900 break-words">1. Datos fiscales y serie de comprobante</h3>
+              <h3 class="text-base font-bold text-slate-900 break-words">1. Datos fiscales y serie</h3>
               <div class="grid grid-cols-1 md:grid-cols-3 gap-4 min-w-0">
                 <div class="min-w-0">
                   <label for="invSerie" class="block text-xs font-medium text-slate-700 mb-1">Serie y folio siguiente</label>
@@ -271,7 +250,7 @@
             <!-- Paso 2 -->
             <div id="step-2" class="hidden space-y-4 min-w-0">
               <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
-                <h3 class="text-base font-bold text-slate-900 break-words">2. Conceptos, descuentos, IVA y retenciones</h3>
+                <h3 class="text-base font-bold text-slate-900 break-words">2. Conceptos e impuestos</h3>
                 <button type="button" id="btnAddConcept" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium px-3 py-1.5 rounded-lg">
                   + Agregar concepto
                 </button>
@@ -324,7 +303,7 @@
 
             <!-- Paso 3 -->
             <div id="step-3" class="hidden space-y-4 min-w-0">
-              <h3 class="text-base font-bold text-slate-900 break-words">3. Resumen previo, certificación y envío</h3>
+              <h3 class="text-base font-bold text-slate-900 break-words">3. Resumen y certificación</h3>
               <div id="invoiceSummaryCard" class="bg-slate-50 border border-slate-200 rounded-xl p-4 text-sm space-y-2 break-words min-w-0"></div>
               <label class="flex items-start sm:items-center gap-2 text-xs text-slate-700">
                 <input id="chkSendEmail" type="checkbox" checked class="mt-0.5 sm:mt-0 rounded border-slate-300 shrink-0" />
@@ -345,7 +324,7 @@
         <!-- VISTA 3: FACTURAS, PAGOS Y CANCELACIONES -->
         <section id="view-comprobantes" class="hidden space-y-6 w-full max-w-full min-w-0">
           <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5 w-full max-w-full min-w-0">
-            <h3 class="font-semibold text-slate-900 mb-4 break-words">Comprobantes emitidos, complementos de pago y cancelaciones</h3>
+            <h3 class="font-semibold text-slate-900 mb-4 break-words">Comprobantes emitidos y pagos</h3>
             <div class="overflow-x-auto w-full max-w-full">
               <table class="responsive-table w-full md:min-w-[620px] text-sm text-left border-collapse">
                 <thead>
@@ -468,7 +447,7 @@
           <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4 w-full max-w-full min-w-0">
             <div class="min-w-0">
               <h3 class="font-semibold text-slate-900 break-words">Bitácora de auditoría</h3>
-              <p class="text-xs text-slate-500 break-words">Registro cronológico de inicios de sesión, emisiones, abonos, cancelaciones y administración</p>
+              <p class="text-xs text-slate-500 break-words">Registro de accesos, emisiones, abonos y cambios</p>
             </div>
             <div class="overflow-x-auto w-full max-w-full">
               <table class="responsive-table w-full md:min-w-[560px] text-sm text-left border-collapse">

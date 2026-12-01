@@ -151,18 +151,6 @@ Abre **`http://127.0.0.1:5500`** o **`http://localhost:5500`** en el navegador.
 
 ---
 
-## Cuentas de demostración
-
-Al iniciar sesión por primera vez con cualquiera de las cuentas semilla, `AuthController` migra automáticamente su contraseña en base de datos a un hash seguro **BCrypt**:
-
-| Rol | Correo | Contraseña | Alcance |
-|---|---|---|---|
-| **Administrador** | `admin@facturpro.mx` | `Admin123*` | Acceso completo: tablero, facturación, pagos, catálogos, usuarios y bitácora |
-| **Facturista** | `facturista@facturpro.mx` | `Fact123*` | Operación fiscal: tablero, emisión CFDI, XML/PDF, abonos, cancelación y catálogos |
-| **Consulta** | `consulta@facturpro.mx` | `Cons123*` | Solo lectura: tablero, exportación CSV/impresión y descarga de XML/PDF |
-
----
-
 ## Cómo apagar los servicios correctamente
 
 1. **Frontend:** presiona **`Ctrl + C`** en la terminal de `python3 -m http.server 5500`.

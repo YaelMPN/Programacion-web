@@ -483,11 +483,11 @@ function switchView(viewName) {
   });
 
   const meta = {
-    dashboard: ['Tablero y Reportes', 'Resumen acumulado de ventas, cobranza, saldos pendientes y exportación'],
-    facturacion: ['Emitir Factura CFDI 4.0', 'Captura fiscal, validación de importes y certificación electrónica'],
-    comprobantes: ['Facturas y Pagos', 'Descarga de XML y PDF oficiales, registro de abonos y cancelaciones'],
-    catalogos: ['Clientes y Productos', 'Administración de receptores fiscales y claves de producto SAT'],
-    administracion: ['Usuarios y Bitácora', 'Gestión de cuentas internas, perfiles de acceso y auditoría']
+    dashboard: ['Tablero', 'Resumen de ventas, cobranza y saldos'],
+    facturacion: ['Emitir CFDI 4.0', 'Captura fiscal y certificación'],
+    comprobantes: ['Facturas y Pagos', 'XML, PDF, abonos y cancelaciones'],
+    catalogos: ['Catálogos', 'Clientes y productos SAT'],
+    administracion: ['Administración', 'Usuarios y bitácora']
   };
   document.getElementById('viewTitle').textContent = meta[viewName][0];
   document.getElementById('viewSubtitle').textContent = meta[viewName][1];
@@ -947,16 +947,6 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
     errEl.textContent = res.message;
     errEl.classList.remove('hidden');
   }
-});
-
-document.querySelectorAll('.demo-fill').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const loginForm = document.getElementById('loginForm');
-    clearFormErrors(loginForm);
-    document.getElementById('loginError').classList.add('hidden');
-    document.getElementById('loginEmail').value = btn.dataset.demoEmail;
-    document.getElementById('loginPassword').value = btn.dataset.demoPass;
-  });
 });
 
 document.getElementById('invClient').addEventListener('change', (e) => {
