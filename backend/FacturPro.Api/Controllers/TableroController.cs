@@ -21,17 +21,14 @@ public class TableroController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> Obtener(string? estado)
     {
-        // Indicadores: facturas del mes actual que no estén canceladas
-        var inicioMes = new DateTime(DateTime.Now.Year, DateTime.Now.Month, 1);
-        var finMes = inicioMes.AddMonths(1);
-        var delMes = _db.Facturas.Where(f => f.Estado != "CANCELADA" && f.FechaEmision >= inicioMes && f.FechaEmision < finMes);
+        // Acumulado global de todas las facturas vigentes (no canceladas)
+        var vigentes = _db.Facturas.Where(f => f.Estado != "CANCELADA");
 
-        var ventas = await delMes.SumAsync(f => f.Total);
-        var pendiente = await delMes.SumAsync(f => f.SaldoPendiente);
-        var timbrados = await delMes.CountAsync();
+        var ventas = await vigentes.SumAsync(f => f.Total);
+        var pendiente = await vigentes.SumAsync(f => f.SaldoPendiente);
+        var timbrados = await vigentes.CountAsync();
         var indicadores = new Indicadores(ventas, ventas - pendiente, pendiente, timbrados);
 
-        // Tabla del reporte, con filtro opcional por estado
         var consulta = _db.Facturas.Include(f => f.Cliente).AsQueryable();
         if (!string.IsNullOrEmpty(estado))
             consulta = consulta.Where(f => f.Estado == estado);

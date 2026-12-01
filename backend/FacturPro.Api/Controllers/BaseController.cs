@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using FacturPro.Api.Data;
 using FacturPro.Api.Models;
+using FacturPro.Api.Utils;
 using Microsoft.AspNetCore.Mvc;
 
 namespace FacturPro.Api.Controllers;
@@ -27,7 +28,8 @@ public abstract class BaseController : ControllerBase
             Entidad = entidad,
             IdRegistro = idRegistro,
             Detalle = detalle,
-            IpOrigen = HttpContext.Connection.RemoteIpAddress?.ToString()
+            IpOrigen = HttpContext?.Connection?.RemoteIpAddress?.ToString(),
+            FechaEvento = TiempoMx.Ahora()
         });
     }
 }

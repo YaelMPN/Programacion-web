@@ -1,7 +1,10 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.RegularExpressions;
 using FacturPro.Api.Data;
 using FacturPro.Api.DTOs;
 using FacturPro.Api.Models;
+using FacturPro.Api.Services;
+using FacturPro.Api.Utils;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +16,12 @@ namespace FacturPro.Api.Controllers;
 [Authorize(Roles = "Administrador")]
 public class UsuariosController : BaseController
 {
-    public UsuariosController(AppDbContext db) : base(db) { }
+    private readonly PasswordService _passwords;
+
+    public UsuariosController(AppDbContext db, PasswordService passwords) : base(db)
+    {
+        _passwords = passwords;
+    }
 
     [HttpGet]
     public async Task<IActionResult> Listar()
@@ -31,41 +39,49 @@ public class UsuariosController : BaseController
     public async Task<IActionResult> Crear(UsuarioRequest request)
     {
         var nombre = (request.Nombre ?? "").Trim();
-        var email = (request.Email ?? "").Trim().ToLower();
+        var email = (request.Email ?? "").Trim().ToLowerInvariant();
         var password = request.Password ?? "";
 
-        if (nombre == "")
-            return BadRequest(new { mensaje = "El nombre es obligatorio." });
+        if (nombre.Length < 3 || nombre.Length > 120)
+            return BadRequest(new { mensaje = "El nombre completo debe tener entre 3 y 120 caracteres." });
 
-        if (!new EmailAddressAttribute().IsValid(email))
-            return BadRequest(new { mensaje = "El correo electrónico no es válido." });
+        if (email.Length > 120 || !Regex.IsMatch(email, @"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$") || !new EmailAddressAttribute().IsValid(email))
+            return BadRequest(new { mensaje = "El correo electrónico no tiene un formato válido." });
 
-        if (password.Length < 8)
-            return BadRequest(new { mensaje = "La contraseña debe tener al menos 8 caracteres." });
+        if (!_passwords.ValidarFortaleza(password, out var errorPassword))
+            return BadRequest(new { mensaje = errorPassword });
 
         var rol = await _db.Roles.FirstOrDefaultAsync(r => r.Nombre == request.Rol);
         if (rol == null)
-            return BadRequest(new { mensaje = "El rol no existe." });
+            return BadRequest(new { mensaje = "El rol seleccionado no existe." });
 
         if (await _db.Usuarios.AnyAsync(u => u.Email == email))
-            return BadRequest(new { mensaje = "Ya existe un usuario con ese correo." });
+            return Conflict(new { mensaje = "Ya existe un usuario registrado con ese correo." });
 
         var usuario = new Usuario
         {
             IdRol = rol.IdRol,
             NombreCompleto = nombre,
             Email = email,
-            PasswordHash = password, // Temporal: texto plano hasta que se pase a BCrypt (BCrypt.Net.BCrypt.HashPassword)
-            Activo = true
+            PasswordHash = _passwords.Hashear(password),
+            Activo = true,
+            CreadoEn = TiempoMx.Ahora()
         };
         _db.Usuarios.Add(usuario);
         RegistrarBitacora("ALTA_USUARIO", "usuarios", email, $"Se creó el usuario {email} con rol {rol.Nombre}.");
-        await _db.SaveChangesAsync();
+
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict(new { mensaje = "Ya existe un usuario registrado con ese correo electrónico." });
+        }
 
         return Ok(new UsuarioDto(usuario.IdUsuario, usuario.NombreCompleto, usuario.Email, rol.Nombre, usuario.Activo));
     }
 
-    // Cambia el usuario de Activo a Suspendido y viceversa
     [HttpPost("{id}/estado")]
     public async Task<IActionResult> CambiarEstado(int id)
     {

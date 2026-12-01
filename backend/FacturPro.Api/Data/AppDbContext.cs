@@ -9,6 +9,7 @@ public class AppDbContext : DbContext
 
     public DbSet<Rol> Roles => Set<Rol>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
+    public DbSet<EmpresaEmisora> Empresas => Set<EmpresaEmisora>();
     public DbSet<BitacoraAuditoria> Bitacora => Set<BitacoraAuditoria>();
     public DbSet<Cliente> Clientes => Set<Cliente>();
     public DbSet<Factura> Facturas => Set<Factura>();

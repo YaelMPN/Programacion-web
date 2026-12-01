@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using FacturPro.Api.Utils;
 
 namespace FacturPro.Api.Models;
 
@@ -27,4 +28,7 @@ public class Producto
 
     [Column("activo")]
     public bool Activo { get; set; }
+
+    [Column("creado_en")]
+    public DateTime CreadoEn { get; set; } = TiempoMx.Ahora();
 }

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using FacturPro.Api.Utils;
 
 namespace FacturPro.Api.Models;
 
@@ -32,7 +33,7 @@ public class Factura
     public string TipoComprobante { get; set; } = "I";
 
     [Column("fecha_emision")]
-    public DateTime FechaEmision { get; set; }
+    public DateTime FechaEmision { get; set; } = TiempoMx.Ahora();
 
     [Column("moneda")]
     public string Moneda { get; set; } = "MXN";
@@ -75,6 +76,15 @@ public class Factura
 
     [Column("motivo_cancelacion")]
     public string? MotivoCancelacion { get; set; }
+
+    [Column("creado_en")]
+    public DateTime CreadoEn { get; set; } = TiempoMx.Ahora();
+
+    [ForeignKey(nameof(IdEmpresa))]
+    public EmpresaEmisora? Empresa { get; set; }
+
+    [ForeignKey(nameof(IdSerie))]
+    public Serie? Serie { get; set; }
 
     [ForeignKey(nameof(IdCliente))]
     public Cliente Cliente { get; set; } = null!;

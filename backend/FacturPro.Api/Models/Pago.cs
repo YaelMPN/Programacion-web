@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using FacturPro.Api.Utils;
 
 namespace FacturPro.Api.Models;
 
@@ -17,7 +18,7 @@ public class Pago
     public int IdUsuario { get; set; }
 
     [Column("fecha_pago")]
-    public DateTime FechaPago { get; set; }
+    public DateTime FechaPago { get; set; } = TiempoMx.Ahora();
 
     [Column("monto")]
     public decimal Monto { get; set; }

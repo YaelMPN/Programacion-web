@@ -1,7 +1,10 @@
+using System.ComponentModel.DataAnnotations;
+using System.Text.RegularExpressions;
 using FacturPro.Api.Data;
 using FacturPro.Api.DTOs;
 using FacturPro.Api.Models;
 using FacturPro.Api.Services;
+using FacturPro.Api.Utils;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -13,10 +16,21 @@ namespace FacturPro.Api.Controllers;
 public class FacturasController : BaseController
 {
     private readonly TimbradoService _timbrado;
+    private readonly CalculadoraFiscalService _calculadora;
+    private readonly ComprobanteDocumentService _documentos;
+    private readonly EmailService _email;
 
-    public FacturasController(AppDbContext db, TimbradoService timbrado) : base(db)
+    public FacturasController(
+        AppDbContext db,
+        TimbradoService timbrado,
+        CalculadoraFiscalService calculadora,
+        ComprobanteDocumentService documentos,
+        EmailService email) : base(db)
     {
         _timbrado = timbrado;
+        _calculadora = calculadora;
+        _documentos = documentos;
+        _email = email;
     }
 
     [HttpGet]
@@ -33,6 +47,32 @@ public class FacturasController : BaseController
         return Ok(facturas);
     }
 
+    [HttpGet("{id}/xml")]
+    [Authorize(Roles = "Administrador,Facturista,Consulta")]
+    public async Task<IActionResult> DescargarXml(int id)
+    {
+        var factura = await CargarFacturaCompletaAsync(id);
+        if (factura == null)
+            return NotFound(new { mensaje = "La factura solicitada no existe." });
+
+        var emisor = factura.Empresa ?? await ObtenerEmisorDefaultAsync();
+        var xmlBytes = _documentos.GenerarXml(factura, emisor);
+        return File(xmlBytes, "application/xml; charset=utf-8", $"{factura.FolioCompleto}.xml");
+    }
+
+    [HttpGet("{id}/pdf")]
+    [Authorize(Roles = "Administrador,Facturista,Consulta")]
+    public async Task<IActionResult> DescargarPdf(int id)
+    {
+        var factura = await CargarFacturaCompletaAsync(id);
+        if (factura == null)
+            return NotFound(new { mensaje = "La factura solicitada no existe." });
+
+        var emisor = factura.Empresa ?? await ObtenerEmisorDefaultAsync();
+        var pdfBytes = _documentos.GenerarPdf(factura, emisor);
+        return File(pdfBytes, "application/pdf", $"{factura.FolioCompleto}.pdf");
+    }
+
     [HttpPost("{id}/pagos")]
     [Authorize(Roles = "Administrador,Facturista")]
     public async Task<IActionResult> RegistrarPago(int id, PagoRequest request)
@@ -41,38 +81,50 @@ public class FacturasController : BaseController
         if (factura == null)
             return NotFound(new { mensaje = "La factura no existe." });
 
-        if (factura.Estado == "CANCELADA")
-            return BadRequest(new { mensaje = "No se pueden registrar pagos en una factura cancelada." });
+        var formaPago = (request.FormaPago ?? "").Trim();
+        if (!Regex.IsMatch(formaPago, @"^\d{2}$"))
+            return BadRequest(new { mensaje = "Selecciona una forma de pago SAT válida." });
 
-        if (request.Monto <= 0 || request.Monto > factura.SaldoPendiente)
-            return BadRequest(new { mensaje = $"El monto debe ser mayor a 0 y no mayor al saldo pendiente ({factura.SaldoPendiente:C2})." });
+        var validacion = _calculadora.ValidarYAplicarAbono(factura.Estado, factura.SaldoPendiente, request.Monto);
+        if (!validacion.EsValido)
+            return BadRequest(new { mensaje = validacion.Error });
 
         var idUsuario = UsuarioActualId();
         var parcialidades = await _db.Pagos.CountAsync(p => p.IdFactura == id);
+        var montoAplicado = Math.Round(request.Monto, 2, MidpointRounding.AwayFromZero);
 
-        using var transaccion = await _db.Database.BeginTransactionAsync();
-
-        var pago = new Pago
+        try
         {
-            IdFactura = id,
-            IdUsuario = idUsuario,
-            FechaPago = DateTime.Now,
-            Monto = request.Monto,
-            FormaPago = request.FormaPago,
-            NumParcialidad = parcialidades + 1
-        };
-        pago.UuidComplemento = await _timbrado.TimbrarPagoAsync(pago);
-        _db.Pagos.Add(pago);
+            using var transaccion = await _db.Database.BeginTransactionAsync();
 
-        factura.SaldoPendiente -= request.Monto;
-        if (factura.SaldoPendiente == 0)
-            factura.Estado = "PAGADA";
+            var pago = new Pago
+            {
+                IdFactura = id,
+                IdUsuario = idUsuario,
+                FechaPago = TiempoMx.Ahora(),
+                Monto = montoAplicado,
+                FormaPago = formaPago,
+                NumParcialidad = parcialidades + 1
+            };
+            pago.UuidComplemento = await _timbrado.TimbrarPagoAsync(pago);
+            _db.Pagos.Add(pago);
 
-        RegistrarBitacora("PAGO_REGISTRADO", "pagos", factura.FolioCompleto,
-            $"Abono de {request.Monto:C2} aplicado a {factura.FolioCompleto}. Saldo restante: {factura.SaldoPendiente:C2}.");
+            factura.SaldoPendiente = validacion.NuevoSaldo;
+            factura.Estado = validacion.NuevoEstado;
 
-        await _db.SaveChangesAsync();
-        await transaccion.CommitAsync();
+            RegistrarBitacora(
+                "PAGO_REGISTRADO",
+                "pagos",
+                factura.FolioCompleto,
+                $"Abono de {MonedaMx.Formatear(montoAplicado)} aplicado a {factura.FolioCompleto}. Saldo restante: {MonedaMx.Formatear(factura.SaldoPendiente)}.");
+
+            await _db.SaveChangesAsync();
+            await transaccion.CommitAsync();
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict(new { mensaje = "Conflicto al registrar el abono. Actualiza el comprobante e intenta nuevamente." });
+        }
 
         return Ok(new { folio = factura.FolioCompleto, saldo = factura.SaldoPendiente, estado = factura.Estado });
     }
@@ -86,9 +138,8 @@ public class FacturasController : BaseController
             return NotFound(new { mensaje = "La factura no existe." });
 
         if (factura.Estado == "CANCELADA")
-            return BadRequest(new { mensaje = "La factura ya está cancelada." });
+            return BadRequest(new { mensaje = "La factura ya se encuentra cancelada." });
 
-        // El SAT pide cancelar primero los complementos de pago
         if (await _db.Pagos.AnyAsync(p => p.IdFactura == id))
             return BadRequest(new { mensaje = "No se puede cancelar: la factura tiene abonos registrados." });
 
@@ -111,94 +162,163 @@ public class FacturasController : BaseController
     [Authorize(Roles = "Administrador,Facturista")]
     public async Task<IActionResult> Emitir(EmitirFacturaRequest request)
     {
-        // Validaciones
-        if (request.Conceptos == null || request.Conceptos.Count == 0)
-            return BadRequest(new { mensaje = "La factura debe tener al menos un concepto." });
+        var calculo = _calculadora.Calcular(request.Conceptos, request.MetodoPago);
+        if (!calculo.EsValido)
+            return BadRequest(new { mensaje = calculo.Error });
 
-        if (request.Conceptos.Any(c => c.Cantidad <= 0 || c.PrecioUnitario < 0 || c.Descuento < 0 || c.TasaIva < 0 || c.TasaRetencion < 0))
-            return BadRequest(new { mensaje = "Revisa los conceptos: cantidad mayor a 0 y sin valores negativos." });
+        var formaPago = (request.FormaPago ?? "03").Trim();
+        var usoCfdi = (request.UsoCfdi ?? "G03").Trim().ToUpperInvariant();
+        if (!Regex.IsMatch(formaPago, @"^\d{2}$"))
+            return BadRequest(new { mensaje = "La forma de pago debe ser una clave SAT válida de 2 dígitos." });
 
-        if (request.MetodoPago != "PUE" && request.MetodoPago != "PPD")
-            return BadRequest(new { mensaje = "El método de pago debe ser PUE o PPD." });
+        if (request.MetodoPago == "PPD" && formaPago != "99")
+            return BadRequest(new { mensaje = "Para método de pago PPD (parcialidades o diferido), la forma de pago SAT debe ser 99 - Por definir." });
+
+        if (request.MetodoPago == "PUE" && formaPago == "99")
+            return BadRequest(new { mensaje = "Para método de pago PUE (una sola exhibición), la forma de pago no puede ser 99 - Por definir." });
+
+        if (!Regex.IsMatch(usoCfdi, @"^[A-Z0-9]{3,4}$"))
+            return BadRequest(new { mensaje = "El uso de CFDI no tiene un formato SAT válido." });
+
+        var correoEnvio = (request.CorreoEnvio ?? "").Trim().ToLowerInvariant();
+        if (!string.IsNullOrEmpty(correoEnvio) &&
+            (correoEnvio.Length > 120 || !Regex.IsMatch(correoEnvio, @"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$") || !new EmailAddressAttribute().IsValid(correoEnvio)))
+        {
+            return BadRequest(new { mensaje = "El correo electrónico de envío no tiene un formato válido." });
+        }
+
+        var idsProductos = request.Conceptos
+            .Where(c => c.IdProducto.HasValue)
+            .Select(c => c.IdProducto!.Value)
+            .Distinct()
+            .ToList();
+        if (idsProductos.Count > 0)
+        {
+            var encontrados = await _db.Productos.CountAsync(p => p.Activo && idsProductos.Contains(p.IdProducto));
+            if (encontrados != idsProductos.Count)
+                return BadRequest(new { mensaje = "Uno o más productos seleccionados no existen o están inactivos en el catálogo." });
+        }
 
         var cliente = await _db.Clientes.FirstOrDefaultAsync(c => c.IdCliente == request.IdCliente && c.Activo);
         if (cliente == null)
-            return BadRequest(new { mensaje = "El cliente no existe o está inactivo." });
+            return BadRequest(new { mensaje = "El cliente receptor no existe o está inactivo." });
 
         var serie = await _db.Series.FirstOrDefaultAsync(s => s.IdSerie == request.IdSerie && s.Activa && s.TipoComprobante == "I");
         if (serie == null)
-            return BadRequest(new { mensaje = "La serie no existe o está inactiva." });
-
-        // Cálculo de importes (el backend no confía en los totales del navegador)
-        var detalles = request.Conceptos.Select(c =>
-        {
-            var importe = Math.Round(c.Cantidad * c.PrecioUnitario, 2);
-            var descuento = Math.Min(c.Descuento, importe);
-            var baseImpuestos = importe - descuento;
-            return new DetalleFactura
-            {
-                IdProducto = c.IdProducto,
-                Descripcion = c.Descripcion,
-                Cantidad = c.Cantidad,
-                PrecioUnitario = c.PrecioUnitario,
-                Descuento = descuento,
-                TasaIva = c.TasaIva,
-                MontoIva = Math.Round(baseImpuestos * c.TasaIva / 100, 2),
-                TasaRetencion = c.TasaRetencion,
-                MontoRetencion = Math.Round(baseImpuestos * c.TasaRetencion / 100, 2),
-                Importe = importe
-            };
-        }).ToList();
-
-        var subtotal = detalles.Sum(d => d.Importe);
-        var totalDescuento = detalles.Sum(d => d.Descuento);
-        var totalIva = detalles.Sum(d => d.MontoIva);
-        var totalRetenciones = detalles.Sum(d => d.MontoRetencion);
-        var total = subtotal - totalDescuento + totalIva - totalRetenciones;
-        var esPue = request.MetodoPago == "PUE";
+            return BadRequest(new { mensaje = "La serie seleccionada no existe o está inactiva." });
 
         var idUsuario = UsuarioActualId();
+        var ahoraMx = TiempoMx.Ahora();
 
-        // Transacción: folio + factura + detalle + bitácora, o nada
-        using var transaccion = await _db.Database.BeginTransactionAsync();
-
-        // Incremento directo en la BD para que dos facturas no tomen el mismo folio
-        await _db.Series
-            .Where(s => s.IdSerie == serie.IdSerie)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.FolioActual, x => x.FolioActual + 1));
-        var folio = await _db.Series.Where(s => s.IdSerie == serie.IdSerie).Select(s => s.FolioActual).FirstAsync();
-
-        var factura = new Factura
+        Factura factura;
+        try
         {
-            IdEmpresa = serie.IdEmpresa,
-            IdCliente = cliente.IdCliente,
-            IdUsuario = idUsuario,
-            IdSerie = serie.IdSerie,
-            Folio = folio,
-            FolioCompleto = $"{serie.Nombre}-{folio}",
-            FechaEmision = DateTime.Now,
-            FormaPago = request.FormaPago,
-            MetodoPago = request.MetodoPago,
-            UsoCfdi = request.UsoCfdi,
-            CorreoEnvio = request.CorreoEnvio,
-            Subtotal = subtotal,
-            Descuento = totalDescuento,
-            TotalIva = totalIva,
-            TotalRetenciones = totalRetenciones,
-            Total = total,
-            SaldoPendiente = esPue ? 0 : total,
-            Estado = esPue ? "PAGADA" : "TIMBRADA",
-            Detalles = detalles
-        };
-        factura.UuidFiscal = await _timbrado.TimbrarAsync(factura);
-        _db.Facturas.Add(factura);
+            using var transaccion = await _db.Database.BeginTransactionAsync();
 
-        RegistrarBitacora("EMISION_CFDI", "facturas", factura.FolioCompleto,
-            $"Factura {factura.FolioCompleto} timbrada por {total:C2}.");
+            await _db.Series
+                .Where(s => s.IdSerie == serie.IdSerie)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.FolioActual, x => x.FolioActual + 1));
+            var folio = await _db.Series.Where(s => s.IdSerie == serie.IdSerie).Select(s => s.FolioActual).FirstAsync();
 
-        await _db.SaveChangesAsync();
-        await transaccion.CommitAsync();
+            factura = new Factura
+            {
+                IdEmpresa = serie.IdEmpresa,
+                IdCliente = cliente.IdCliente,
+                IdUsuario = idUsuario,
+                IdSerie = serie.IdSerie,
+                Folio = folio,
+                FolioCompleto = $"{serie.Nombre}-{folio}",
+                FechaEmision = ahoraMx,
+                CreadoEn = ahoraMx,
+                FormaPago = formaPago,
+                MetodoPago = request.MetodoPago,
+                UsoCfdi = usoCfdi,
+                CorreoEnvio = string.IsNullOrEmpty(correoEnvio) ? cliente.Email : correoEnvio,
+                Subtotal = calculo.Subtotal,
+                Descuento = calculo.TotalDescuento,
+                TotalIva = calculo.TotalIva,
+                TotalRetenciones = calculo.TotalRetenciones,
+                Total = calculo.Total,
+                SaldoPendiente = calculo.SaldoPendiente,
+                Estado = calculo.EstadoInicial,
+                Detalles = calculo.Detalles
+            };
+            factura.UuidFiscal = await _timbrado.TimbrarAsync(factura);
+            _db.Facturas.Add(factura);
 
-        return Ok(new EmitirFacturaResponse(factura.IdFactura, factura.FolioCompleto, factura.UuidFiscal, total, factura.Estado));
+            RegistrarBitacora(
+                "EMISION_CFDI",
+                "facturas",
+                factura.FolioCompleto,
+                $"Factura {factura.FolioCompleto} timbrada por {MonedaMx.Formatear(calculo.Total)}.");
+
+            await _db.SaveChangesAsync();
+            await transaccion.CommitAsync();
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict(new { mensaje = "Conflicto de concurrencia al asignar el folio fiscal. Intenta nuevamente." });
+        }
+
+        bool correoEnviado = false;
+        string? mensajeCorreo = null;
+
+        if (request.EnviarCorreo)
+        {
+            var facturaCompleta = await CargarFacturaCompletaAsync(factura.IdFactura) ?? factura;
+            facturaCompleta.Cliente ??= cliente;
+            facturaCompleta.Serie ??= serie;
+            var emisor = facturaCompleta.Empresa ?? await ObtenerEmisorDefaultAsync();
+
+            var xmlBytes = _documentos.GenerarXml(facturaCompleta, emisor);
+            var pdfBytes = _documentos.GenerarPdf(facturaCompleta, emisor);
+            var envio = await _email.EnviarComprobanteAsync(facturaCompleta, factura.CorreoEnvio, xmlBytes, pdfBytes);
+
+            correoEnviado = envio.Enviado;
+            mensajeCorreo = envio.Mensaje;
+
+            if (envio.Enviado)
+            {
+                try
+                {
+                    RegistrarBitacora("ENVIO_CFDI", "facturas", factura.FolioCompleto,
+                        $"XML y PDF de {factura.FolioCompleto} enviados a {factura.CorreoEnvio}.");
+                    await _db.SaveChangesAsync();
+                }
+                catch
+                {
+                    // No interrumpir la respuesta exitosa si falla el registro secundario en bitácora
+                }
+            }
+        }
+
+        return Ok(new EmitirFacturaResponse(
+            factura.IdFactura,
+            factura.FolioCompleto,
+            factura.UuidFiscal,
+            calculo.Total,
+            factura.Estado,
+            correoEnviado,
+            mensajeCorreo));
     }
+
+    private Task<Factura?> CargarFacturaCompletaAsync(int id) =>
+        _db.Facturas
+            .Include(f => f.Cliente)
+            .Include(f => f.Serie)
+            .Include(f => f.Empresa)
+            .Include(f => f.Detalles)
+                .ThenInclude(d => d.Producto)
+            .FirstOrDefaultAsync(f => f.IdFactura == id);
+
+    private async Task<EmpresaEmisora> ObtenerEmisorDefaultAsync() =>
+        await _db.Empresas.FirstOrDefaultAsync() ?? new EmpresaEmisora
+        {
+            Rfc = "FPR260101AB0",
+            RazonSocial = "FacturPro Enterprise S.A. de C.V.",
+            RegimenFiscal = "601",
+            CodigoPostal = "08400",
+            DomicilioFiscal = "Ciudad de México, México",
+            EmailContacto = "facturacion@facturpro.mx"
+        };
 }

@@ -42,4 +42,7 @@ public class DetalleFactura
 
     [Column("importe")]
     public decimal Importe { get; set; }
+
+    [ForeignKey(nameof(IdProducto))]
+    public Producto? Producto { get; set; }
 }

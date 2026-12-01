@@ -1,3 +1,5 @@
+SET NAMES utf8mb4;
+
 CREATE DATABASE IF NOT EXISTS facturpro_db
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
@@ -42,7 +44,7 @@ CREATE TABLE clientes (
     codigo_postal VARCHAR(5) NOT NULL,
     domicilio_fiscal VARCHAR(255) NULL,
     uso_cfdi_default VARCHAR(10) NOT NULL DEFAULT 'G03',
-    email VARCHAR(120) NOT NULL,
+    email VARCHAR(120) NOT NULL UNIQUE,
     activo TINYINT(1) NOT NULL DEFAULT 1,
     creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
