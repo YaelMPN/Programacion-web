@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using FacturPro.Api.Utils;
 
 namespace FacturPro.Api.Models;
 
@@ -32,5 +33,5 @@ public class BitacoraAuditoria
     public string? IpOrigen { get; set; }
 
     [Column("fecha_evento")]
-    public DateTime FechaEvento { get; set; } = DateTime.Now;
+    public DateTime FechaEvento { get; set; } = TiempoMx.Ahora();
 }

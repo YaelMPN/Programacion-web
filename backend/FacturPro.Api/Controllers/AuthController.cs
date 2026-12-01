@@ -4,6 +4,8 @@ using System.Text;
 using FacturPro.Api.Data;
 using FacturPro.Api.DTOs;
 using FacturPro.Api.Models;
+using FacturPro.Api.Services;
+using FacturPro.Api.Utils;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -16,27 +18,36 @@ public class AuthController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly IConfiguration _config;
+    private readonly PasswordService _passwords;
 
-    public AuthController(AppDbContext db, IConfiguration config)
+    public AuthController(AppDbContext db, IConfiguration config, PasswordService passwords)
     {
         _db = db;
         _config = config;
+        _passwords = passwords;
     }
 
     [HttpPost("login")]
     public async Task<IActionResult> Login(LoginRequest request)
     {
-        var email = request.Email.Trim().ToLower();
+        var email = (request.Email ?? "").Trim().ToLowerInvariant();
+        var password = request.Password ?? "";
+
+        if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(password))
+            return BadRequest(new { mensaje = "Ingresa tu correo electrónico y contraseña." });
+
         var usuario = await _db.Usuarios
             .Include(u => u.Rol)
             .FirstOrDefaultAsync(u => u.Email == email);
 
-        // Temporal: comparación en texto plano hasta que se hasheen las contraseñas del seed (luego usar BCrypt.Net.BCrypt.Verify)
-        if (usuario == null || usuario.PasswordHash != request.Password)
+        if (usuario == null || !_passwords.VerificarYMigrar(password, usuario.PasswordHash, out var nuevoHashMigrado))
             return Unauthorized(new { mensaje = "Credenciales incorrectas. Verifica tu correo y contraseña." });
 
         if (!usuario.Activo)
             return StatusCode(403, new { mensaje = "Esta cuenta se encuentra desactivada. Contacta al Administrador." });
+
+        if (nuevoHashMigrado != null)
+            usuario.PasswordHash = nuevoHashMigrado;
 
         _db.Bitacora.Add(new BitacoraAuditoria
         {
@@ -46,7 +57,8 @@ public class AuthController : ControllerBase
             Entidad = "usuarios",
             IdRegistro = usuario.IdUsuario.ToString(),
             Detalle = $"Acceso autorizado al sistema con rol {usuario.Rol.Nombre}.",
-            IpOrigen = HttpContext.Connection.RemoteIpAddress?.ToString()
+            IpOrigen = HttpContext.Connection.RemoteIpAddress?.ToString(),
+            FechaEvento = TiempoMx.Ahora()
         });
         await _db.SaveChangesAsync();
 
