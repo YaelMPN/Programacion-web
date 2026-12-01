@@ -155,3 +155,23 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Dependencias y artefactos de compilación (Backend / Python / .NET)
+bin/
+obj/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Respaldos de base de datos
+database/backups/*.sql
+
+# Archivos temporales del sistema y editores
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+

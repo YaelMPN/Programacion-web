@@ -1,6 +1,18 @@
 /* Estilos complementarios a Tailwind CSS */
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+select {
+  max-width: 100%;
+  min-width: 0;
+}
+
 @media print {
   aside,
+  #sidebarBackdrop,
   header button,
   #toastContainer,
   #paymentModal {
@@ -14,4 +26,200 @@
 
 .nav-btn {
   transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.input-invalid {
+  border-color: #e11d48 !important;
+  background-color: #fff1f2 !important;
+  box-shadow: 0 0 0 1px #e11d48 !important;
+}
+
+.field-error {
+  color: #dc2626;
+  font-size: 0.7rem;
+  line-height: 1rem;
+  margin-top: 0.25rem;
+  font-weight: 500;
+}
+
+/* Tablas convertidas en tarjetas limpias en móvil (< 768 px), tabla normal en >= 768 px */
+@media (max-width: 767px) {
+  .responsive-table {
+    display: block;
+    width: 100%;
+    min-width: 0 !important;
+  }
+
+  .responsive-table thead {
+    display: none;
+  }
+
+  .responsive-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .responsive-table tbody tr {
+    display: block;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.75rem;
+    padding: 0.75rem 0.875rem;
+    margin-bottom: 0.75rem;
+    background-color: #ffffff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+
+  .responsive-table tbody tr:last-child {
+    margin-bottom: 0;
+  }
+
+  .responsive-table tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.4rem 0 !important;
+    text-align: right !important;
+    border-bottom: 1px solid #f1f5f9;
+    white-space: normal !important;
+  }
+
+  .responsive-table tbody td:last-child {
+    border-bottom: 0;
+    padding-bottom: 0.1rem !important;
+  }
+
+  .responsive-table tbody td::before {
+    content: attr(data-label);
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.025em;
+    color: #64748b;
+    text-align: left;
+    flex-shrink: 0;
+  }
+
+  .responsive-table tbody td.cell-stack {
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left !important;
+    gap: 0.25rem;
+  }
+
+  .responsive-table tbody td.cell-actions {
+    flex-wrap: wrap;
+    padding-top: 0.55rem !important;
+  }
+
+  /* Tabla de conceptos del Paso 2 apilada en tarjeta en móvil con un único DOM */
+  .concepts-table-wrap {
+    border: 0 !important;
+    overflow: visible !important;
+  }
+
+  #conceptsTable {
+    display: block;
+    width: 100%;
+    min-width: 0 !important;
+  }
+
+  #conceptsTable thead {
+    display: none;
+  }
+
+  #conceptsTable tbody {
+    display: block;
+    width: 100%;
+  }
+
+  #conceptsTable tbody tr.concept-row {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.6rem;
+    background-color: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.75rem;
+    padding: 0.85rem;
+    margin-bottom: 0.75rem;
+  }
+
+  #conceptsTable tbody tr.concept-row:last-child {
+    margin-bottom: 0;
+  }
+
+  #conceptsTable tbody td.concept-field {
+    display: block;
+    padding: 0 !important;
+    min-width: 0;
+  }
+
+  #conceptsTable tbody td.concept-field::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #475569;
+    margin-bottom: 0.22rem;
+    text-align: left;
+  }
+
+  #conceptsTable tbody td.concept-col-product {
+    grid-column: 1 / -1;
+  }
+
+  #conceptsTable tbody td.concept-col-qty {
+    grid-column: 1 / 4;
+  }
+
+  #conceptsTable tbody td.concept-col-price {
+    grid-column: 4 / -1;
+  }
+
+  #conceptsTable tbody td.concept-col-discount {
+    grid-column: 1 / 3;
+  }
+
+  #conceptsTable tbody td.concept-col-iva {
+    grid-column: 3 / 5;
+  }
+
+  #conceptsTable tbody td.concept-col-ret {
+    grid-column: 5 / -1;
+  }
+
+  #conceptsTable tbody td.concept-col-importe {
+    grid-column: 1 / 5;
+    border-top: 1px solid #e2e8f0;
+    padding: 0.55rem 0 0 0 !important;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    text-align: left !important;
+  }
+
+  #conceptsTable tbody td.concept-col-importe::before {
+    content: attr(data-label) ":";
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #475569;
+  }
+
+  #conceptsTable tbody td.concept-col-remove {
+    grid-column: 5 / -1;
+    border-top: 1px solid #e2e8f0;
+    padding: 0.55rem 0 0 0 !important;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+  }
+
+  #conceptsTable tbody td.concept-col-remove:empty {
+    display: none;
+  }
+
+  #conceptsTable tbody td.concept-col-importe:has(+ td.concept-col-remove:empty) {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+  }
 }
